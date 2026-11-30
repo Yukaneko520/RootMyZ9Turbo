@@ -1,12 +1,23 @@
 # TimerZ9Turbo
 
+> [!CAUTION]
+> This repository is a PoC / UI and payload implementation intended for testing on devices you own or are authorized to access.
+> This repository is provided "as is", without warranty of any kind, and I am not responsible for any damage or issues caused by using this tool.
+
+> [!IMPORTANT]
+> I will not provide prebuilt APK files for this app so that this GitHub account doesn't get flagged/suspended.
+
 Android app for the Timer backend on Vivo/iQOO PD2352/V2352 devices. Requires
 Shizuku running as shell (uid 2000) and an installed SU manager. The app ships
 ARM64 Timer binaries for the existing 6.1.57/6.1.124/6.1.145 kernel mapping.
 
+Tested: **OS4** `14.0.18.7.W10.V000L1` | **OS5** `15.1.14.0.W10.V000L1` | **OS6** `16.2.17.0.W10.V000L1`
+
 Features: manager selection, safemode, Timer execution/diagnostics, log export,
 and About. Kernel profile editing, offsets extraction and OTA parsing are not
 part of this app.
+
+
 
 ## Build and verify
 
