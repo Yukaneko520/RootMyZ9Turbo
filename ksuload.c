@@ -316,51 +316,74 @@ static int patch_modinfo(unsigned char *b, size_t len, const char *magic,
 static const char *const VERMAGIC_VENDOR_TAGS[] = {
     "",
     " vivo ",
-    " qcom ",
     NULL,
 };
 
+/*
+ * The extracted module, read and bound once.
+ *
+ * The vermagic candidate list needs several output images, but the read and
+ * the symbol binding are identical for all of them: doing that per variant
+ * re-read the 700 KB module and printed the same "symbols bound=" line twice.
+ * Bind once here; each variant then only rewrites .modinfo.
+ */
+static unsigned char *g_ko;
+static size_t g_ko_len;
+
+static int ksu_bind_once(unsigned long long slide)
+{
+    int missing = 0, bound;
+
+    if (g_ko)
+        return 0;
+    {
+        long len = read_file(KO_RAW, &g_ko);
+
+        if (len <= 0) {
+            wlog("[!] ksu: cannot read %s\n", KO_RAW);
+            return -1;
+        }
+        g_ko_len = (size_t)len;
+    }
+    bound = bind_syms(g_ko, slide, &missing);
+    wlog("[*] ksu: symbols bound=%d missing=%d slide=%#llx\n", bound, missing, slide);
+    if (missing != 0) {
+        wlog("[!] ksu: %d import(s) have no address in the profile\n", missing);
+        free(g_ko);
+        g_ko = NULL;
+        return -1;
+    }
+    return 0;
+}
+
 int ksu_prepare_module(unsigned long long slide, int variant)
 {
-    unsigned char *raw = NULL, *fixed = NULL;
+    unsigned char *fixed = NULL;
     const char *tag;
     struct utsname u;
     char magic[512];
-    long len;
     size_t fixedlen = 0;
-    int missing = 0, bound, fd, rc = -1;
+    int fd, rc = -1;
 
     tag = VERMAGIC_VENDOR_TAGS[variant];
     if (!tag)
         return -1;
-
-    len = read_file(KO_RAW, &raw);
-    if (len <= 0) {
-        wlog("[!] ksu: cannot read %s\n", KO_RAW);
+    if (ksu_bind_once(slide) != 0)
         return -1;
-    }
-    bound = bind_syms(raw, slide, &missing);
-    wlog("[*] ksu: symbols bound=%d missing=%d slide=%#llx\n", bound, missing, slide);
-    if (missing != 0) {
-        wlog("[!] ksu: %d import(s) have no address in the profile\n", missing);
-        free(raw);
-        return -1;
-    }
 
     if (uname(&u) != 0) {
         wlog("[!] ksu: uname errno=%d\n", errno);
-        free(raw);
         return -1;
     }
     snprintf(magic, sizeof(magic),
              "%s SMP preempt mod_unload modversions aarch64%s", u.release, tag);
-    if (patch_modinfo(raw, (size_t)len, magic, &fixed, &fixedlen) != 0) {
+    if (patch_modinfo(g_ko, g_ko_len, magic, &fixed, &fixedlen) != 0) {
         wlog("[!] ksu: vermagic patch failed\n");
-        free(raw);
         return -1;
     }
-    free(raw);
-    wlog("[*] ksu: vermagic[%d] -> %s\n", variant, magic);
+    /* The tag is the only part that differs between variants; the full magic is
+     * 100+ characters of noise on every run. */
+    wlog("[*] ksu: vermagic[%d] tag=\"%s\"\n", variant, tag);
 
     {
         char path[64];
@@ -380,7 +403,7 @@ int ksu_prepare_module(unsigned long long slide, int variant)
         close(fd);
         if (rc == 0) {
             (void)chmod(path, 0644);
-            wlog("[+] ksu: staged %s (%zu bytes)\n", path, fixedlen);
+            wlog("[+] ksu: staged variant %d (%zu bytes)\n", variant, fixedlen);
         }
     }
     free(fixed);
@@ -408,16 +431,49 @@ int ksu_load_module(void)
              * stale value from the previous variant. */
             int e = rc == 0 ? 0 : errno;
 
-            wlog("[*] ksu: finit_module v%d rc=%ld errno=%d\n", v, rc, e);
             close(fd);
-            if (rc == 0)
+            if (rc == 0) {
+                wlog("[+] ksu: finit_module accepted variant %d\n", v);
                 return 0;
+            }
+            /* ENOEXEC means "wrong vermagic, try the next"; anything else
+             * (EPERM, EKEYREJECTED, ...) will not be fixed by a retry. */
             if (e != ENOEXEC) {
-                /* ENOEXEC means "wrong vermagic, try the next"; anything else
-                 * (EPERM, EKEYREJECTED, ...) will not be fixed by a retry. */
+                wlog("[!] ksu: finit_module v%d rc=%ld errno=%d\n", v, rc, e);
                 break;
             }
+            wlog("[*] ksu: finit_module v%d rejected (wrong vermagic)\n", v);
         }
     }
     return -1;
+}
+/* The staged, symbol-bound image is no longer needed once it is loaded. */
+void ksu_release(void)
+{
+    free(g_ko);
+    g_ko = NULL;
+    g_ko_len = 0;
+}
+
+/*
+ * Remove everything this chain created in /data/local/tmp.
+ *
+ * The parent (uid 2000, owner of the directory) does it: the uid-0 child has no
+ * DAC_OVERRIDE, so /data/local/tmp at 0771 shell:shell treats it as "other" and
+ * it cannot unlink there.  Called after the child exits, so the staged images
+ * are already consumed.
+ *
+ * /data/adb/ksud is NOT touched -- that is the installed userspace and the
+ * manager needs it.
+ */
+void ksu_cleanup(void)
+{
+    char path[64];
+
+    (void)unlink(KO_RAW);
+    for (int v = 0; v < VERMAGIC_VARIANTS; v++) {
+        snprintf(path, sizeof(path), "%s.%d", KO_STAGED, v);
+        (void)unlink(path);
+    }
+    (void)unlink("/data/local/tmp/ksu_stage.sh");
 }

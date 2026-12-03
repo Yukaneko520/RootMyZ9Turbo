@@ -12,7 +12,7 @@ three Z9 Turbo kernels.  **Verified on hardware**: the chain loads KernelSU and
 
 ```powershell
 .\build.cmd              # NDK 29; publishes into ..\TimerZ9Turbo-src\app\src\main\assets\
-python verify_wacom.py   # 97 host-side checks; no device needed
+python verify_wacom.py   # 100 host-side checks; no device needed
 python gen_syms.py       # regenerates the per-kernel symbol headers (needs adb)
 ```
 
@@ -216,12 +216,23 @@ bootloader.
 
 - **tracefs after a fresh boot.** Runs at uptime 55s/63s/69s failed at
   `trace_enable` while one at 74s succeeded with the same binary, so the wait is
-  bounded by wall-clock (up to 8s) instead of a fixed retry count.
+  bounded by wall-clock (up to 8s) instead of a fixed retry count.  That is why
+  the app keeps the boot-uptime cooldown enabled for this backend too: the
+  tracefs window is the one part of the chain that is unreliable immediately
+  after boot.  The chain itself needs no reboot afterwards.
 - **One bootstrap per boot.** A second plant on the same boot reuses stale slab
   state.
 - **A missed reclaim aborts the run** rather than firing blind.  On the recorded
   hardware run this happened once (`reclaim NOT confirmed`) and the next attempt
   succeeded.
+
+## Manager support
+
+Tested on hardware with **SukiSU (Nova 3.0.0)** and **KernelSU (weishu 3.3.1)**.
+BakaSU and KernelSU-Next modules are in the symbol union and bind with 0 missing
+imports, but they were not run end to end.  Another manager may import a symbol
+outside the table (refused with `missing=N`) or behave differently in
+`late-load`; report it to @Koskori on Telegram.
 
 ## License
 

@@ -58,20 +58,38 @@ void ring_restore(void)
  * both appear as kmem_cache_alloc records.  kmalloc/kfree are enabled for
  * completeness but are not required, so a build that lacks them still works.
  */
+/*
+ * Does the ring contain a record of this type?
+ *
+ * tracefs returns at most one page per read(), so a single read() sees only the
+ * header plus the oldest ~25 records.  That was the real cause of the
+ * "cannot enable kmem events" runs: the events were already on (measured:
+ * kmem_cache_alloc/enable = 1* on the failing run) but none of the records in
+ * the first page happened to be kmem_cache_alloc, so the check reported
+ * failure.  It looked like a boot-timing race because it passed whenever the
+ * ring was quiet enough for a kmem_cache_alloc record to land in page one.
+ * Drain the whole file instead.
+ */
 static int trace_has(const char *needle)
 {
     static char buf[1 << 20];
+    size_t tot = 0;
     int fd = open(TRACE "/trace", O_RDONLY | O_CLOEXEC);
-    ssize_t n;
     int hit;
 
     if (fd < 0)
         return -1;
-    n = read(fd, buf, sizeof(buf) - 1);
+    while (tot < sizeof(buf) - 1) {
+        ssize_t r = read(fd, buf + tot, sizeof(buf) - 1 - tot);
+
+        if (r <= 0)
+            break;
+        tot += (size_t)r;
+    }
     close(fd);
-    if (n <= 0)
+    if (tot == 0)
         return 0;
-    buf[n] = 0;
+    buf[tot] = 0;
     hit = strstr(buf, needle) != NULL;
     return hit;
 }
@@ -97,45 +115,103 @@ static void kick_alloc(void)
     }
 }
 
+/*
+ * Force one rss_stat event.
+ *
+ * `enable_event:kmem:*` is a trigger attached to rss_stat: it only enables the
+ * kmem events when rss_stat itself fires.  Nothing in the old loop caused an
+ * rss_stat hit -- kick_alloc() creates posix timers, which does not change RSS
+ * -- so on a quiet system the trigger never ran and the kmem events stayed off
+ * for the whole deadline.
+ *
+ * That is exactly the reported behaviour: waiting does not help (nothing fires
+ * rss_stat while waiting), but retrying sometimes works (unrelated processes
+ * page-fault in the meantime).  Measured: a run waited 20.14s and failed, the
+ * next run found records in 0.19s, six seconds later.
+ *
+ * Touching anonymous pages fires rss_stat deterministically: every fault goes
+ * through inc_mm_counter_fast(MM_ANONPAGES) -> mm_trace_rss_stat(), which is
+ * the tracepoint the trigger is attached to.
+ */
+static void kick_rss_stat(void)
+{
+    size_t len = 1u << 20;
+    char *p = mmap(NULL, len, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+    if (p == MAP_FAILED)
+        return;
+    for (size_t i = 0; i < len; i += 4096)
+        p[i] = 1;
+    munmap(p, len);
+}
+
+/* How many records of this kind are in the ring (whole file, all pages). */
+static int trace_count(const char *needle)
+{
+    static char buf[1 << 20];
+    size_t tot = 0;
+    int fd = open(TRACE "/trace", O_RDONLY | O_CLOEXEC);
+    int n = 0;
+    char *p;
+
+    if (fd < 0)
+        return 0;
+    while (tot < sizeof(buf) - 1) {
+        ssize_t r = read(fd, buf + tot, sizeof(buf) - 1 - tot);
+
+        if (r <= 0)
+            break;
+        tot += (size_t)r;
+    }
+    close(fd);
+    buf[tot] = 0;
+    for (p = buf; (p = strstr(p, needle)) != NULL; p += strlen(needle))
+        n++;
+    return n;
+}
+
 int trace_enable(void)
 {
     static const char *const evs[] = {
         "enable_event:kmem:kmem_cache_alloc\n",
-        "enable_event:kmem:kmem_cache_alloc_node\n",
         "enable_event:kmem:kmalloc\n",
         "enable_event:kmem:kfree\n",
     };
 
-    /* Ignore every return value here on purpose: see the comment above. */
+    /* Ignore every return value here on purpose: the trigger file reports
+     * EEXIST once the entry is installed and EINVAL on this ROM for entries it
+     * accepts anyway.  Verification is by effect below. */
     for (size_t i = 0; i < sizeof(evs) / sizeof(evs[0]); i++)
         (void)wr_file(TRACE "/events/kmem/rss_stat/trigger", evs[i]);
     (void)wr_file(TRACE "/events/kmem/rss_stat/enable", "1");
 
     /*
-     * Verify by effect, like w61258.
-     *
-     * Measured after a fresh boot: runs at uptime 55s/63s/69s all failed here
-     * while one at 74s succeeded, and the same binary then worked repeatedly.
-     * So this is a startup race, not a broken control: shortly after boot the
-     * kmem ring has just been reset and init is still busy, and a fixed short
-     * wait loses.  Bound the wait by wall-clock instead -- up to ~8 seconds,
-     * polling every 200ms -- which covers the observed window with margin while
-     * still returning as soon as a record appears.
+     * Verify by effect.  20s bounds the observed worst case; the rss_stat kick
+     * below is what makes it succeed instead of waiting for unrelated activity.
      */
     {
-        long deadline = now_ms() + 8000;
+        long deadline = now_ms() + 20000;
+        int round = 0;
 
         while (now_ms() < deadline) {
+            round++;
             (void)wr_file(TRACE "/tracing_on", "0");
             (void)wr_file(TRACE "/trace", "\n");
             (void)wr_file(TRACE "/tracing_on", "1");
-            kick_alloc();
+            kick_rss_stat();  /* fires the enable_event trigger */
+            kick_alloc();     /* allocates from posix_timers_cache */
             usleep(60000);
             (void)wr_file(TRACE "/tracing_on", "0");
             if (trace_has("kmem_cache_alloc:") == 1)
                 return 0;
             usleep(140000);
         }
+        /* Name the cause instead of a bare failure: rss=0 means the trigger
+         * never fired, kmem=0 with rss>0 means the trigger fired but the kmem
+         * events did not turn on. */
+        wlog("[!] tracefs: no kmem records in %d rounds (rss=%d kmem=%d)\n",
+             round, trace_count("rss_stat:"), trace_count("kmem_cache_alloc:"));
     }
     return -1;
 }

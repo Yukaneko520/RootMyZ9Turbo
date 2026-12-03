@@ -1,26 +1,24 @@
 /*
  * KernelSU handoff.
  *
- * The script itself is timer-native's, verbatim -- including the late-load
- * invocation, the daemonised-process wait and the Enforcing restore. That
- * script is proven on this ROM (log 20261202-003524: Nova 3.0.0, uid 0,
- * late-load rc=0, "Kernel SU confirmed").
+ * The script is timer-native's, with one structural difference that comes from
+ * the capability set this chain ends up with:
  *
- * The one thing that differs is the capability set feeding that script:
+ *   timer-native success: CapPrm/CapEff/CapBnd = 000001ffffffffff  (FULLCAP)
+ *   this chain, measured : CapPrm/CapEff/CapBnd = 0000000e000500c0  (no DAC_OVERRIDE)
  *
- *   timer-native success: CapPrm/CapEff/CapBnd = 000001ffffffffff
- *   this chain, measured : CapPrm/CapEff/CapBnd = 0000000e000500c0
+ * The 8-byte store emits a fixed pattern (05 00 0e 00 <0|1> ...), so bit 1
+ * (DAC_OVERRIDE) can never be set.  Without it, uid 0 is "other" on
+ * /data/local/tmp (0771 shell:shell): it can execute there but not create
+ * files, so `late-load` cannot extract its own module.  That is why this chain
+ * pre-loads the module itself (loadko) from a symbol-bound image the parent
+ * staged, and only then asks `late-load` to do the rest.
  *
- * With DAC_OVERRIDE missing, uid 0 is "other" on /data/local/tmp (0771
- * shell:shell) and can only execute there, not create files. `ksud late-load`
- * extracts its module into that directory, the create fails, and it returns 0
- * anyway -- which is precisely the silent failure the log showed
- * ("no embedded module", modules_after=0, late-load rc=0).
- *
- * The prologue below is timer-native's script unchanged apart from read-only
- * diagnostics (ksu_info, a module-extract probe, modules_after, ksu_ver), so a
- * failure names its own cause instead of reporting "late-load rc=0" and
- * nothing else.
+ * Manager support, measured: SukiSU Nova works.  KernelSU (weishu) 3.3.1 loads
+ * the module and `su` works, but its manager app cannot retrieve the driver fd
+ * because the `ksud` it spawns is seccomp-filtered and 3.3.1 has no inherited-fd
+ * path in that build; that is a manager-side limitation, not something this
+ * payload can fix.
  */
 #include "wacom.h"
 
@@ -37,30 +35,13 @@ int ksu_write_script(void)
         "echo \"[ksu] manager pkg=$PKG\"\n"
         "KSUD=$(head -n 1 /data/local/tmp/ksud_path 2>/dev/null)\n"
         "if [ ! -x \"$KSUD\" ]; then echo '[ksu] ksud missing for selected manager'; exit 1; fi\n"
-        "ls -l \"$KSUD\" 2>&1 | head -1\n"
         "echo \"[ksu] ksud=$KSUD version=$(\"$KSUD\" --version 2>&1 | head -1)\"\n"
         "echo \"[ksu] ksu_info=$(\"$KSUD\" debug info 2>&1 | tr '\\n' ' ')\"\n"
-        "rm -f /data/local/tmp/probe.ko\n"
-        "\"$KSUD\" debug extract-binary android14-6.1_kernelsu.ko /data/local/tmp/probe.ko >/dev/null 2>&1\n"
-        "if [ -s /data/local/tmp/probe.ko ]; then\n"
-        "  echo \"[ksu] module_staged=$(wc -c < /data/local/tmp/probe.ko) bytes\"\n"
-        "else\n"
-        "  echo '[ksu] module extract FAILED in /data/local/tmp'\n"
-        "fi\n"
         /*
-         * Load the module FIRST, then let late-load do the userspace half.
-         *
-         * New CVE/README.md step 6: "The chain then runs the selected manager's
-         * ksud late-load: with the module already Live it skips KO loading and
-         * only performs install, features, policy and the manager restart."
-         *
-         * The order used to be reversed here, and the result was exactly what
-         * the app showed: /proc/modules had kernelsu and `su` worked, but the
-         * manager UI still said "not rooted" -- because late-load had run while
-         * no kernel driver existed, so it installed nothing.
-         *
-         * finit_module must happen inside the permissive window the parent
-         * opened, and before the `echo 1 > enforce` at the end.
+         * The parent already extracted the module and staged a symbol-bound,
+         * vermagic-corrected copy as ksu_patched.ko.N, so the child only calls
+         * finit_module.  That has to happen inside the permissive window the
+         * parent opened, i.e. before the `echo 1 > enforce` at the end.
          */
         "if ! grep -q '^kernelsu ' /proc/modules; then\n"
         "  echo \"[ksu] pre-load enforce=$(cat /sys/fs/selinux/enforce 2>&1)\"\n"

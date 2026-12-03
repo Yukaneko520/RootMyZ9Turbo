@@ -177,6 +177,8 @@ int ksu_extract_module(const char *ksud);
 int ksu_prepare_module(unsigned long long slide, int variant);
 #define VERMAGIC_VARIANTS 2
 int ksu_load_module(void);
+void ksu_release(void);
+void ksu_cleanup(void);
 
 /* vr.c */
 int vr_disarm(unsigned long long task, unsigned long long slide, int spray);

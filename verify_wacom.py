@@ -390,7 +390,7 @@ mj3 = open("main.c").read()
 check("the trace kick uses posix timers, not malloc (malloc is mmap-served)",
       "timer_create(CLOCK_MONOTONIC" in tr3 and "64 * 1024" not in tr3)
 check("trace_enable waits by wall-clock, not a fixed retry count",
-      "now_ms() + 8000" in tr3)
+      "now_ms() + 20000" in tr3)
 check("calibrate reads every CPU, not only the pinned one",
       "trace_read_all(raw, cap)" in tr3)
 check("leak enables the kmem events before calibrating",
@@ -430,8 +430,30 @@ check("the three profiles use three different addresses",
 _b = open("build.cmd", encoding="utf-8").read()
 check("build.cmd selects ksu_syms per profile",
       "copy /y ksu_syms_%1.h ksu_syms.h" in _b)
-check("kl_syms include is profile-agnostic",
+check("ksu_syms include is profile-agnostic",
       '#include "ksu_syms.h"' in open("ksuload.c", encoding="utf-8").read())
+
+# 9l. The vermagic candidate list and the loop that walks it must agree; an
+#     extra entry is dead code (it was " qcom "), a short list leaves a variant
+#     unbuilt and the loader reports "variant N absent".
+_ksul = open("ksuload.c", encoding="utf-8").read()
+_tags = _ksul[_ksul.find("VERMAGIC_VENDOR_TAGS[]"):]
+_tags = _tags[:_tags.find("};")]
+_n_tags = len([t for t in re.findall(r'"([^"]*)"', _tags)])
+_n_var = int(re.search(r"#define VERMAGIC_VARIANTS\s+(\d+)",
+                       open("wacom.h", encoding="utf-8").read()).group(1))
+check("the vermagic tag list matches VERMAGIC_VARIANTS", _n_tags == _n_var,
+      f"{_n_tags} tags, {_n_var} variants")
+check("the module is bound once, not once per vermagic variant",
+      "ksu_bind_once" in _ksul and _ksul.count("bind_syms(g_ko") == 1,
+      "re-reading 700 KB per variant printed the same line twice")
+
+# 9m. The ksu script must not extract the module a second time: the parent
+#     already extracted it and the uid-0 child cannot create files in
+#     /data/local/tmp (no DAC_OVERRIDE), so that probe always failed.
+_ksuc = open("ksu.c", encoding="utf-8").read()
+check("the ksu script does not re-extract the module",
+      "debug extract-binary" not in _ksuc and "probe.ko" not in _ksuc)
 
 print()
 if FAIL:
