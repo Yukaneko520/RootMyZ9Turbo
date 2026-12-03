@@ -72,3 +72,13 @@ exploit run.
 
 The UI derives from GhostLock; upstream attribution and license links remain
 in About. See [changelog](docs/project-changelog.md).
+
+## OwO What is this?
+<img width="1919" height="904" alt="image" src="https://github.com/user-attachments/assets/511bdf3f-da59-4dca-b7ce-eae49b0cce0d" />
+
+I'm researching CVE-2026-99491 rn
+
+If the root success rate is higher I'll integrate it into this app, otherwise no worries, I'll prob still throw it up on GitHub as a small PoC.
+
+So I unarchived this repo for now.
+
