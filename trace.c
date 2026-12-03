@@ -187,11 +187,19 @@ int trace_enable(void)
     (void)wr_file(TRACE "/events/kmem/rss_stat/enable", "1");
 
     /*
-     * Verify by effect.  20s bounds the observed worst case; the rss_stat kick
-     * below is what makes it succeed instead of waiting for unrelated activity.
+     * Verify by effect.
+     *
+     * Bounded at 0.5s on purpose.  Measured: a healthy process finds its first
+     * kmem record on round 1-2 (~0.13-0.20s for the whole `leak` including
+     * calibrate), and one round here is ~200ms (60ms trace + 140ms settle), so
+     * 0.5s gives 2-3 rounds -- enough for the observed success with no waste.
+     * A process where tracefs does not come up sees nothing for the whole window
+     * no matter how long it is (20s was tried and produced "rss=0 kmem=0"), so
+     * waiting longer cannot help: only a fresh process can.  The app therefore
+     * retries with a new process (5 pre-checks) instead of waiting here.
      */
     {
-        long deadline = now_ms() + 20000;
+        long deadline = now_ms() + 500;
         int round = 0;
 
         while (now_ms() < deadline) {

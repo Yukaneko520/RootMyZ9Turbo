@@ -200,10 +200,10 @@ int patch_caps(unsigned long long cred, int spray);
 
 static int patch_cred_once(unsigned long long cred, int spray)
 {
-    (void)write_store(cred + CRED_UID, 1, spray);
-    (void)write_store(cred + CRED_UID + 0x08, 1, spray);
-    (void)write_store(cred + CRED_UID + 0x10, 1, spray);
-    (void)write_store(cred + CRED_UID + 0x18, 1, spray);
+    (void)write_store_retry(cred + CRED_UID, 1, spray, "cred.uid");
+    (void)write_store_retry(cred + CRED_UID + 0x08, 1, spray, "cred.gid");
+    (void)write_store_retry(cred + CRED_UID + 0x10, 1, spray, "cred.euid");
+    (void)write_store_retry(cred + CRED_UID + 0x18, 1, spray, "cred.fsuid");
     return 0;
 }
 
@@ -265,7 +265,7 @@ int patch_cred(unsigned long long cred, int spray)
  */
 int patch_caps(unsigned long long cred, int spray)
 {
-    (void)write_store(cred + CRED_SECUREBITS, 1, spray);
-    (void)write_store(cred + CRED_CAP_BSET + 2, 0, spray);
+    (void)write_store_retry(cred + CRED_SECUREBITS, 1, spray, "cap.securebits");
+    (void)write_store_retry(cred + CRED_CAP_BSET + 2, 0, spray, "cap.bset");
     return 0;
 }

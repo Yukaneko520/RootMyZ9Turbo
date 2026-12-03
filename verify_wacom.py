@@ -275,6 +275,22 @@ check("write_store aborts when uaf_arm returns 0",
 check("write_store aborts when the report fails",
       "if (uaf_fire() != 0)" in ws_body)
 
+# 8b. Retry must stay oracle-gated: it only loops around write_store(), which
+#     itself refuses to fire without a confirmed reclaim.  Pins that no caller
+#     can reach uaf_fire() by another route.
+retry_body = src[src.find("int write_store_retry("):]
+retry_body = retry_body[:retry_body.find("\n}\n") + 3]
+check("write_store_retry loops over write_store, not uaf_fire",
+      "write_store(target" in retry_body and "uaf_fire" not in retry_body)
+check("write_store_retry is bounded",
+      "STORE_ATTEMPTS" in retry_body)
+_vrh = open("vr.c", encoding="utf-8").read()
+check("vr stores use the retrying variant",
+      _vrh.count("write_store_retry(") == 3 and "write_store(" not in _vrh.replace("write_store_retry(", ""))
+_crh = open("cred.c", encoding="utf-8").read()
+check("cred stores use the retrying variant",
+      _crh.count("write_store_retry(") >= 6)
+
 # --------------------------------------------------------------------------
 # 9. The three defects that made the previous rebuild non-functional.
 # --------------------------------------------------------------------------
@@ -390,7 +406,7 @@ mj3 = open("main.c").read()
 check("the trace kick uses posix timers, not malloc (malloc is mmap-served)",
       "timer_create(CLOCK_MONOTONIC" in tr3 and "64 * 1024" not in tr3)
 check("trace_enable waits by wall-clock, not a fixed retry count",
-      "now_ms() + 20000" in tr3)
+      "now_ms() + 500" in tr3)
 check("calibrate reads every CPU, not only the pinned one",
       "trace_read_all(raw, cap)" in tr3)
 check("leak enables the kmem events before calibrating",

