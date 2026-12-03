@@ -1,0 +1,11 @@
+# Binaries are built artefacts and are re-published into the app assets by
+# build.cmd; the app's TimerAssetTest checks the assets, not this tree.
+wacom
+wacom-6.1.57
+wacom-6.1.124
+# Both headers are copied per profile before each compile.
+target.h
+ksu_syms.h
+*.o
+*.pyc
+__pycache__/
