@@ -50,7 +50,7 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
                 kernelSupported = snapshot.kernelSupported, safeModeEnabled = snapshot.safeModeEnabled,
                 shizukuStatus = snapshot.shizukuStatus, selectedManagerPackage = repository.selectedManagerPackage(),
                 debugExportEnabled = settings.exportEnabled, debugExportLocation = settings.exportLocation,
-                kernelOnlyMatchEnabled = repository.kernelOnlyMatchEnabled(),
+                experiment99491Enabled = repository.experiment99491Enabled(),
                 adbSettings = adbSettings,
                 adbLinkStatus = adbSnap?.linkStatus ?: adbStatus,
                 adbSnapshot = adbSnap ?: it.adbSnapshot,
@@ -109,10 +109,10 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
         when {
             diagnose -> appendLog("==== diagnose (timer ids, no UAF) ====")
             adbMode -> {
-                appendLog("==== start Timer/ADB ====")
+                appendLog("==== start ${if (current.experiment99491Enabled) "Wacom 99491" else "Timer"}/ADB ====")
                 send(TimerEffect.Toast(R.string.adb_root_started))
             }
-            else -> appendLog("==== start Timer/Shizuku ====")
+            else -> appendLog("==== start ${if (current.experiment99491Enabled) "Wacom 99491" else "Timer"}/Shizuku ====")
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -202,8 +202,8 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
         mutableState.update { it.copy(debugExportEnabled = enabled) }
     }
     override fun onDebugExportLocationPick() = send(TimerEffect.PickDebugFolder)
-    override fun onKernelOnlyMatchChanged(enabled: Boolean) {
-        repository.setKernelOnlyMatchEnabled(enabled)
+    override fun onExperiment99491Changed(enabled: Boolean) {
+        repository.setExperiment99491Enabled(enabled)
         refreshAccessStatus()
     }
     fun onDebugExportLocationPicked(location: String?, treeUri: String? = null) {

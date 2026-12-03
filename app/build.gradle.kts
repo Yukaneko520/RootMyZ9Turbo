@@ -65,7 +65,7 @@ android {
         versionName = appVersionName
     }
     androidResources {
-        localeFilters += listOf("en", "zh", "pt")
+        localeFilters += listOf("en", "vi", "zh", "pt")
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

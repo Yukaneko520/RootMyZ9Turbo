@@ -8,25 +8,32 @@ import org.junit.Test
 /**
  * Guards the packaged native payloads.
  *
- * The exploit binaries are built from `timer-native` and copied into assets by
- * `timer-native/build-timer.cmd`. A stale or truncated copy silently runs the
- * previous code on a device, which is exactly the failure this test prevents.
+ * Both backends ship per kernel profile: the timer backend from
+ * `timer-native`, the wacom backend from `wacom-native`.  A stale or
+ * truncated copy silently runs the previous code on a device, which is
+ * exactly the failure this test prevents.
  */
 class TimerAssetTest {
     private val assets = File("src/main/assets")
 
     private fun asset(name: String) = File(assets, name)
 
+    /** Every mapped kernel profile ships both backends. */
+    private val expected = listOf(
+        "timer", "timer-6.1.57", "timer-6.1.124",
+        "wacom", "wacom-6.1.57", "wacom-6.1.124",
+    )
+
     @Test
-    fun `every mapped kernel profile ships a native binary`() {
-        for (name in listOf("timer", "timer-6.1.57", "timer-6.1.124")) {
+    fun `every mapped kernel profile ships both native backends`() {
+        for (name in expected) {
             assertTrue("missing asset $name", asset(name).isFile)
         }
     }
 
     @Test
     fun `native payloads are static ARM64 executables`() {
-        for (name in listOf("timer", "timer-6.1.57", "timer-6.1.124")) {
+        for (name in expected) {
             val file = asset(name)
             val header = file.inputStream().use { it.readNBytes(20) }
             assertEquals("$name is not ELF", 0x7f, header[0].toInt())
@@ -42,21 +49,41 @@ class TimerAssetTest {
         }
     }
 
+    /**
+     * A truncated copy is the failure that matters, not an arbitrary size.
+     *
+     * The old floor was 300 KB, which was a proxy for "the whole backend is
+     * there"; the rebuilt wacom backend is a legitimate 277 KB after dropping
+     * dead code, so a raw size floor now fails a perfectly good binary.  The
+     * real truncation test is the ELF header plus the size of the defined
+     * sections: a cut-off file cannot declare a section table that fits.
+     */
     @Test
-    fun `payloads are large enough to contain the full backend`() {
-        for (name in listOf("timer", "timer-6.1.57", "timer-6.1.124")) {
-            val size = asset(name).length()
-            assertTrue("$name looks truncated ($size bytes)", size > 300_000L)
+    fun `payloads are complete ELF images, not truncated copies`() {
+        for (name in expected) {
+            val bytes = asset(name).readBytes()
+            assertTrue("$name is too small to be an ELF image", bytes.size > 0x10000)
+            // e_shoff (u64 @ 0x28) + e_shnum (u16 @ 0x3c) * e_shentsize (u16 @ 0x3a)
+            val shoff = java.nio.ByteBuffer.wrap(bytes, 0x28, 8)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).long
+            val shentsize = java.nio.ByteBuffer.wrap(bytes, 0x3a, 2)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xffff
+            val shnum = java.nio.ByteBuffer.wrap(bytes, 0x3c, 2)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xffff
+            val tableEnd = shoff + shentsize.toLong() * shnum
+            assertTrue("$name section table runs past EOF ($tableEnd > ${bytes.size})",
+                tableEnd <= bytes.size)
         }
     }
 
     @Test
-    fun `per-profile payloads differ from each other`() {
-        val hashes = listOf("timer", "timer-6.1.57", "timer-6.1.124").map { name ->
+    fun `every shipped payload is byte-distinct`() {
+        val hashes = expected.map { name ->
             java.security.MessageDigest.getInstance("SHA-256")
                 .digest(asset(name).readBytes())
                 .joinToString("") { "%02x".format(it) }
         }
-        assertEquals("profile payloads must not be copies of one binary", 3, hashes.toSet().size)
+        assertEquals("profile payloads must not be copies of one binary",
+            expected.size, hashes.toSet().size)
     }
 }

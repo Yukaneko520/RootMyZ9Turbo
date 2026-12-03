@@ -178,6 +178,11 @@ internal fun AboutScreen(onBack: () -> Unit) {
                     uriHandler.openUri("https://github.com/ylh440104/InfinityCore-Android-CVE-2026-98260")
                 }
             }
+            item(key = "cve99491") {
+                AboutLink("CVE-2026-99491", "github.com/woshigenm/CVE-2026-99491") {
+                    uriHandler.openUri("https://github.com/woshigenm/CVE-2026-99491")
+                }
+            }
 
             item(key = "licenses-title") {
                 SmallTitle(text = stringResource(R.string.about_open_source))
@@ -185,6 +190,11 @@ internal fun AboutScreen(onBack: () -> Unit) {
             item(key = "license-native") {
                 AboutLink("MIT (native timer)", "github.com/YuKongA/CVE-2026-98260/LICENSE") {
                     uriHandler.openUri("https://github.com/YuKongA/CVE-2026-98260/blob/main/LICENSE")
+                }
+            }
+            item(key = "license-wacom") {
+                AboutLink("GPL-2.0-only (wacom CVE-2026-99491)", "github.com/woshigenm/CVE-2026-99491") {
+                    uriHandler.openUri("https://github.com/woshigenm/CVE-2026-99491")
                 }
             }
             item(key = "license") {

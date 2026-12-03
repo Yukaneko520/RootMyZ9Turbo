@@ -13,52 +13,118 @@ import java.util.concurrent.atomic.AtomicBoolean
 class TimerUserService(private val context: Context) : ITimerUserService.Stub() {
     private val running = AtomicBoolean(false)
 
-    override fun runTimer(safeMode: Boolean, debugDir: String?, managerPackage: String?, callback: ITimerCallback) =
+    override fun runTimer(
+        safeMode: Boolean,
+        debugDir: String?,
+        managerPackage: String?,
+        experiment99491: Boolean,
+        callback: ITimerCallback,
+    ) =
         execute(callback) {
             withTemporaryKsud(File("/data/local/tmp/ksud"), callback::onLog) { daemon ->
-                val timer = installTimer()
-                val resolved = requireNotNull(ManagerScanner.resolveKsud(context.packageManager, managerPackage)) {
-                    "No unambiguous ksud daemon found in the selected root manager"
-                }
-                KsudLibrary.stage(resolved.file, daemon).also {
-                    callback.onLog("<s> ksud copied: ${resolved.file.absolutePath} -> ${it.absolutePath}")
-                }
-                require(daemon.canExecute()) { "ksud is not executable: ${daemon.absolutePath}" }
-                File("/data/local/tmp/su_manager_pkg").writeText(resolved.packageName + "\n")
-                File("/data/local/tmp/ksud_path").writeText(daemon.absolutePath + "\n")
-                callback.onLog("<s> SU manager resolved: ${resolved.packageName}")
-                callback.onLog("<s> ksud resolved: ${daemon.absolutePath}")
-                callback.onLog("[*] safemode ${if (safeMode) "ON" else "OFF"}")
-                val workDir = File("/data/local/tmp/timerZ9").apply {
-                    require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
-                }
-                val logFile = File(workDir, "timer.log")
-                require(!logFile.exists() || logFile.delete()) { "cannot clear previous Timer log" }
-                callback.onLog("<b> starting timer: ${timer.absolutePath} fake${if (safeMode) " safemode" else ""}")
-                // Detach so the parked native process continues holding its credential page.
-                val command = "cd /data/local/tmp && setsid ${timer.absolutePath} fake" +
-                    (if (safeMode) " safemode" else "") + " >${logFile.absolutePath} 2>&1 </dev/null &"
-                val completion = File(workDir, "complete-${System.nanoTime()}.bin")
-                check(completion.createNewFile()) { "cannot create Timer completion file" }
-                val loaded = try {
-                    val launcher = ProcessBuilder("/system/bin/sh", "-c", command)
-                    launcher.environment()["TIMERZ9_COMPLETION_PATH"] = completion.absolutePath
-                    require(launcher.start().waitFor() == 0) { "cannot launch Timer" }
-                    awaitTimerLoaded(logFile, completion, confirmKernel = { confirmKernelLoaded(daemon, callback) }) { line ->
-                        runCatching { callback.onLog(line) }
-                    }
+                val payload = installPayload(experiment99491)
+                try {
+                    runLocked(payload, daemon, safeMode, debugDir, managerPackage, experiment99491, callback)
                 } finally {
-                    completion.delete()
-                    if (!debugDir.isNullOrBlank() && logFile.isFile) runCatching {
-                        File(debugDir).mkdirs()
-                        logFile.copyTo(File(debugDir, "timer-${System.currentTimeMillis()}.log"), overwrite = true)
-                    }
+                    // The staged payload is this app's litter, not the chain's.
+                    // The detached native process has already exited by the time
+                    // awaitTimerLoaded returns, so unlinking it is safe here.
+                    runCatching { callback.onLog(if (payload.delete()) "[ksu] temporary payload removed" else "[!] cannot remove temporary payload") }
                 }
-                require(loaded) { "KernelSU not confirmed by kernel API after Timer completion (reboot then retry)" }
-                callback.onLog("[+] KernelSU confirmed; native credential holder remains parked")
-                0
             }
         }
+
+    private fun runLocked(
+        payload: File,
+        daemon: File,
+        safeMode: Boolean,
+        debugDir: String?,
+        managerPackage: String?,
+        experiment99491: Boolean,
+        callback: ITimerCallback,
+    ): Int {
+        val resolved = requireNotNull(ManagerScanner.resolveKsud(context.packageManager, managerPackage)) {
+            "No unambiguous ksud daemon found in the selected root manager"
+        }
+        KsudLibrary.stage(resolved.file, daemon).also {
+            callback.onLog("<s> ksud copied: ${resolved.file.absolutePath} -> ${it.absolutePath}")
+        }
+        require(daemon.canExecute()) { "ksud is not executable: ${daemon.absolutePath}" }
+        File("/data/local/tmp/su_manager_pkg").writeText(resolved.packageName + "\n")
+        File("/data/local/tmp/ksud_path").writeText(daemon.absolutePath + "\n")
+        callback.onLog("<s> SU manager resolved: ${resolved.packageName}")
+        callback.onLog("<s> ksud resolved: ${daemon.absolutePath}")
+        callback.onLog("[*] safemode ${if (safeMode) "ON" else "OFF"}")
+
+        // The wacom chain's tracefs setup can fail in a process even though the
+        // same binary succeeds in the next one (measured: 20s of retries inside
+        // one process saw no records, the next process found them in 0.19s).
+        // A fresh process is what changes the outcome, so pre-flight it with
+        // `leak` (calibrate only: no UAF, no kernel write).
+        if (experiment99491) {
+            val attempts = 5
+            var ready = false
+            for (attempt in 1..attempts) {
+                callback.onLog("[*] tracefs pre-check $attempt/$attempts")
+                val probe = ProcessBuilder(payload.absolutePath, "leak")
+                    .directory(File("/data/local/tmp"))
+                    .redirectErrorStream(true).start()
+                // 1s native budget; the process must be gone quickly because a
+                // stuck tracefs never recovers inside one process and the app
+                // retries with a fresh one instead.
+                val finished = probe.waitFor(3, TimeUnit.SECONDS)
+                if (!finished) probe.destroyForcibly()
+                val output = probe.inputStream.bufferedReader().use { it.readText() }
+                val code = if (finished) probe.exitValue() else -1
+                output.lineSequence().filter { it.isNotBlank() }.forEach { callback.onLog(it) }
+                if (code == 0) { ready = true; break }
+            }
+            if (!ready) {
+                callback.onLog("[!] tracefs never became ready; not starting the chain")
+                return 1
+            }
+        }
+
+        val workDir = File("/data/local/tmp/timerZ9").apply {
+            require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
+        }
+        val logFile = File(workDir, "timer.log")
+        require(!logFile.exists() || logFile.delete()) { "cannot clear the previous run log" }
+        val args = nativeArgs(experiment99491, safeMode)
+        callback.onLog("<b> starting ${if (experiment99491) "wacom 99491" else "timer"}: ${payload.absolutePath} $args")
+        // Detach so the parked native process continues holding its credential page.
+        val command = "cd /data/local/tmp && setsid ${payload.absolutePath} $args" +
+            " >${logFile.absolutePath} 2>&1 </dev/null &"
+        val completion = File(workDir, "complete-${System.nanoTime()}.bin")
+        check(completion.createNewFile()) { "cannot create Timer completion file" }
+        val loaded = try {
+            val launcher = ProcessBuilder("/system/bin/sh", "-c", command)
+            launcher.environment()["TIMERZ9_COMPLETION_PATH"] = completion.absolutePath
+            launcher.environment()["WACOM99491_COMPLETION_PATH"] = completion.absolutePath
+            require(launcher.start().waitFor() == 0) { "cannot launch payload" }
+            awaitTimerLoaded(logFile, completion, confirmKernel = { confirmKernelLoaded(daemon, callback) }) { line ->
+                runCatching { callback.onLog(line) }
+            }
+        } finally {
+            completion.delete()
+            if (!debugDir.isNullOrBlank() && logFile.isFile) runCatching {
+                File(debugDir).mkdirs()
+                logFile.copyTo(File(debugDir, "timer-${System.currentTimeMillis()}.log"), overwrite = true)
+            }
+            // The run is over: remove this attempt's native log so the work
+            // directory holds nothing between runs.
+            logFile.delete()
+        }
+        require(loaded) {
+            if (experiment99491) "KernelSU not confirmed by kernel API after the wacom run (retry when the device is idle)"
+            else "KernelSU not confirmed by kernel API after Timer completion (reboot then retry)"
+        }
+        callback.onLog(
+            if (experiment99491) "[+] KernelSU confirmed"
+            else "[+] KernelSU confirmed; native credential holder remains parked",
+        )
+        return 0
+    }
 
     override fun runDiagnose(callback: ITimerCallback) = execute(callback) {
         val timer = installTimer()
@@ -106,9 +172,17 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         return context.assets.open(asset).use { KsudLibrary.stage(it, File("/data/local/tmp/timer")) }
     }
 
+    /** Stage the payload for the selected backend. */
+    private fun installPayload(experiment99491: Boolean): File {
+        val release = System.getProperty("os.version", "").orEmpty()
+        val asset = nativeAssetFor(release, experiment99491)
+        val remote = if (experiment99491) "/data/local/tmp/wacom" else "/data/local/tmp/timer"
+        return context.assets.open(asset).use { KsudLibrary.stage(it, File(remote)) }
+    }
+
     private fun execute(callback: ITimerCallback, operation: () -> Int) {
         if (!running.compareAndSet(false, true)) {
-            callback.onLog("<s> error: another Timer operation is already running")
+            callback.onLog("<s> error: another root operation is already running")
             callback.onComplete(1)
             return
         }
@@ -137,6 +211,34 @@ internal fun timerAssetFor(release: String): String = when (knownKernelProfile(r
     "6.1.57" -> "timer-6.1.57"
     "6.1.124" -> "timer-6.1.124"
     else -> "timer"
+}
+
+/**
+ * Native backend chosen by the experiment switch.
+ *
+ * Experiment mode selects the CVE-2026-99491 wacom backend; the default keeps
+ * the proven timer backend.  Both are shipped per release, so a mode change
+ * needs no kernel profile edit.
+ */
+internal fun nativeAssetFor(release: String, experiment99491: Boolean): String =
+    if (!experiment99491) timerAssetFor(release)
+    else when (knownKernelProfile(release)) {
+        "6.1.57" -> "wacom-6.1.57"
+        "6.1.124" -> "wacom-6.1.124"
+        else -> "wacom"
+    }
+
+/**
+ * CLI arguments for the selected backend.
+ *
+ * Safe mode is a real action in both: the timer binary takes `fake safemode`,
+ * the wacom binary takes `run safemode`, and both disable every
+ * /data/adb/modules entry before ksud loads.  It must never be mapped to a
+ * logging flag.
+ */
+internal fun nativeArgs(experiment99491: Boolean, safeMode: Boolean): String {
+    val base = if (experiment99491) "run" else "fake"
+    return if (safeMode) "$base safemode" else base
 }
 
 /** Kernel release substring identifying a shipped Timer backend, or null when unknown. */

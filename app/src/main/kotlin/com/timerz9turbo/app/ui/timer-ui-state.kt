@@ -25,7 +25,7 @@ data class TimerUiState(
     val adbRootScreenVisible: Boolean = false,
     val debugExportEnabled: Boolean = true,
     val debugExportLocation: String = "",
-    val kernelOnlyMatchEnabled: Boolean = false,
+    val experiment99491Enabled: Boolean = false,
     val managerCandidates: List<ManagerScanner.Candidate> = emptyList(),
     val selectedManagerPackage: String? = null,
     val managerPickerVisible: Boolean = false,
@@ -64,7 +64,7 @@ interface TimerActions {
     fun onCloseAbout()
     fun onDebugExportChanged(enabled: Boolean)
     fun onDebugExportLocationPick()
-    fun onKernelOnlyMatchChanged(enabled: Boolean)
+    fun onExperiment99491Changed(enabled: Boolean)
     fun onAdbStatusClick()
     fun onOpenAdbRoot()
     fun onCloseAdbRoot()

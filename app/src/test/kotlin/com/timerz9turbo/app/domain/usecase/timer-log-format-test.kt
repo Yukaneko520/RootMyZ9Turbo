@@ -49,4 +49,34 @@ class TimerLogFormatTest {
         assertEquals(LogTone.Success, format("[+] child heartbeat: wake received").tone)
         assertEquals(LogTone.Success, format("[+] child report uid=0 euid=0 resuid=0/0/0").tone)
     }
+
+    @Test
+    fun `the wacom clock prefix is kept in the text but not read as a tone marker`() {
+        // Regression: the bracketed clock "[  330.637] " was parsed as the
+        // marker, so every native line fell through to LogTone.Default and a
+        // whole wacom run rendered near-white.
+        val entry = format("[  330.637] [+] slide=0x1672200000")
+        assertEquals("[  330.637] [+] slide=0x1672200000\n", entry.text)
+        assertEquals(LogTone.Success, entry.tone)
+        assertEquals(LogTone.Error, format("[  330.641] [!] uaf: reclaim NOT confirmed").tone)
+        assertEquals(LogTone.Progress, format("[  330.700] [*] uaf: 3 input_dev candidate(s)").tone)
+    }
+
+    @Test
+    fun `wacom native tags are coloured instead of falling through to white`() {
+        assertEquals(LogTone.Progress, format("[  331.002] [ksu] manager pkg=com.sukisu.nova").tone)
+        assertEquals(LogTone.Error, format("[  331.004] [ksu] module extract FAILED in /data/local/tmp").tone)
+        assertEquals(LogTone.Error, format("[  331.013] [ksu] module not loaded; skipping late-load install").tone)
+        assertEquals(LogTone.Progress, format("[  331.005] [cred] attempt=0 child=11448 hits=0").tone)
+        assertEquals(LogTone.Error, format("[  331.016] [child] child euid is not 0; cred patch did not land").tone)
+        assertEquals(LogTone.Progress, format("[  331.007] [safemode] disabled 3 module(s)").tone)
+        assertEquals(LogTone.Error, format("[  331.019] [safemode] cannot open /data/adb/modules: errno=13").tone)
+        // Failures that name the condition without "fail"/"cannot".
+        assertEquals(LogTone.Error, format("[  331.020] [ksu] module not loaded; skipping late-load install").tone)
+        assertEquals(LogTone.Error, format("[  331.021] [child] child euid is not 0; cred patch did not land").tone)
+        // A `[+]` milestone keeps its success colour even when it names a tag.
+        assertEquals(LogTone.Success, format("[  331.010] [+] ksu: module extracted (700432 bytes)").tone)
+        // The run banner is neutral progress, not a warning.
+        assertEquals(LogTone.Progress, format("==== start Wacom 99491/ADB ====").tone)
+    }
 }

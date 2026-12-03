@@ -42,8 +42,15 @@ class ShizukuTimerRunner(private val context: Context) {
     }
     fun setStatusListener(listener: (() -> Unit)?) { statusListener = listener }
 
-    suspend fun run(safeMode: Boolean, debugDir: String?, managerPackage: String?, onLog: (String) -> Unit): Int =
-        execute(onLog) { service, callback -> service.runTimer(safeMode, debugDir, managerPackage, callback) }
+    suspend fun run(
+        safeMode: Boolean,
+        debugDir: String?,
+        managerPackage: String?,
+        experiment99491: Boolean,
+        onLog: (String) -> Unit,
+    ): Int = execute(onLog) { service, callback ->
+        service.runTimer(safeMode, debugDir, managerPackage, experiment99491, callback)
+    }
 
     suspend fun runDiagnose(onLog: (String) -> Unit): Int =
         execute(onLog) { service, callback -> service.runDiagnose(callback) }

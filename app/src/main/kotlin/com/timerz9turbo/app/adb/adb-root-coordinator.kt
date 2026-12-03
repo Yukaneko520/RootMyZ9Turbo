@@ -14,6 +14,7 @@ internal class AdbRootCoordinator(
         safeMode: Boolean,
         managerPackage: String?,
         diagnose: Boolean,
+        experiment99491: Boolean,
         onLog: (String) -> Unit,
     ): Int = withContext(Dispatchers.IO) {
         val client = try {
@@ -29,7 +30,7 @@ internal class AdbRootCoordinator(
                 onLog("<s> error: select a root manager first")
                 return@withContext 1
             }
-            val code = runner.run(safeMode, managerPackage, onLog)
+            val code = runner.run(safeMode, managerPackage, experiment99491, onLog)
             if (code == 0) {
                 if (waitForRoot(it, onLog)) closeAdbPort(it, onLog)
                 else onLog("[!] root shell is unavailable; the ADB port could not be closed")

@@ -23,6 +23,7 @@ import com.timerz9turbo.app.adb.ShellResult
 import com.timerz9turbo.app.adb.defaultExecuteSu
 import com.timerz9turbo.app.shizuku.ShizukuTimerRunner
 import com.timerz9turbo.app.shizuku.knownKernelProfile
+import com.timerz9turbo.app.shizuku.nativeAssetFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -33,7 +34,9 @@ class TimerRepository internal constructor(
 ) {
     constructor(context: Context) : this(context, ::defaultExecuteSu)
 
-    private companion object { const val PREF_KERNEL_ONLY_MATCH = "kernel_only_match" }
+    private companion object {
+        const val PREF_EXPERIMENT_99491 = "experiment_cve_99491"
+    }
     private val context = context.applicationContext
     // Preserve manager and debug preferences from existing installations.
     private val preferences = this.context.getSharedPreferences("ghostlock_prefs", Context.MODE_PRIVATE)
@@ -47,13 +50,15 @@ class TimerRepository internal constructor(
 
     fun snapshot(): TimerSnapshot {
         val snap = timerDeviceSnapshot(safeModeEnabled, runner.status())
-        // Kernel-only match: a known kernel string is sufficient, the device model is not checked.
+        // Experiment mode: the wacom backend is a deliberate opt-in. It has
+        // its own kernel gate (target-<release>.h) and refuses to run on an
+        // unknown release, so the device model is not checked here.
         return snap.copy(kernelSupported = snap.kernelSupported ||
-            (kernelOnlyMatchEnabled() && knownKernelProfile(snap.kernelRelease) != null))
+            (experiment99491Enabled() && knownKernelProfile(snap.kernelRelease) != null))
     }
     fun setSafeModeEnabled(enabled: Boolean) { safeModeEnabled = enabled }
-    fun kernelOnlyMatchEnabled(): Boolean = preferences.getBoolean(PREF_KERNEL_ONLY_MATCH, false)
-    fun setKernelOnlyMatchEnabled(enabled: Boolean) { preferences.edit { putBoolean(PREF_KERNEL_ONLY_MATCH, enabled) } }
+    fun experiment99491Enabled(): Boolean = preferences.getBoolean(PREF_EXPERIMENT_99491, false)
+    fun setExperiment99491Enabled(enabled: Boolean) { preferences.edit { putBoolean(PREF_EXPERIMENT_99491, enabled) } }
     fun selectedManagerPackage(): String? = preferences.getString(ManagerScanner.PREF_KEY, null)?.takeIf { it.isNotBlank() }
     fun setSelectedManagerPackage(pkg: String?) { preferences.edit { putString(ManagerScanner.PREF_KEY, pkg) } }
 
@@ -98,19 +103,30 @@ class TimerRepository internal constructor(
     }
 
     suspend fun run(diagnose: Boolean, onLog: (String) -> Unit): Int =
-        runLogged("Shizuku", if (diagnose) "diagnose" else "timer", diagnose, onLog) { log, debugDir ->
+        runLogged("Shizuku", logKind(diagnose), diagnose, onLog) { log, debugDir ->
             if (diagnose) runner.runDiagnose(log) else runner.run(
                 safeModeEnabled,
                 debugDir,
                 selectedManagerPackage(),
+                experiment99491Enabled(),
                 log,
             )
         }
 
     suspend fun runAdb(diagnose: Boolean, safeMode: Boolean, onLog: (String) -> Unit): Int =
-        runLogged("ADB", if (diagnose) "diagnose" else "timer", diagnose, onLog) { log, _ ->
-            adbCoordinator.runManual(safeMode, selectedManagerPackage(), diagnose, log)
+        runLogged("ADB", logKind(diagnose), diagnose, onLog) { log, _ ->
+            adbCoordinator.runManual(
+                safeMode, selectedManagerPackage(), diagnose,
+                experiment99491Enabled(), log,
+            )
         }
+
+    /** Debug log name and the backend label used in the run header. */
+    private fun logKind(diagnose: Boolean): String = when {
+        diagnose -> "diagnose"
+        experiment99491Enabled() -> "wacom-99491"
+        else -> "timer"
+    }
 
     private suspend fun runLogged(
         mode: String,
@@ -119,6 +135,11 @@ class TimerRepository internal constructor(
         onLog: (String) -> Unit,
         execute: suspend ((String) -> Unit, String?) -> Int,
     ): Int {
+        // Diagnose always drives the timer binary (`timer ids`), so the wacom
+        // backend is only selected for an actual run.
+        val experiment = !diagnose && experiment99491Enabled()
+        val backend = if (experiment) "wacom" else "timer"
+        val asset = nativeAssetFor(System.getProperty("os.version", "").orEmpty(), experiment)
         val settings = debugSettings()
         val archive = if (settings.exportEnabled) runCatching {
             DebugAttackLog.open(context, kind, settings.exportLocation,
@@ -145,7 +166,7 @@ class TimerRepository internal constructor(
             log("<k> TimerZ9Turbo ${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE} build ${BuildInfo.BUILD_TIME_LABEL}")
             log("<k> Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
             log("<k> Root mode: $mode")
-            log("<k> Binary timer path: /data/local/tmp/timer")
+            log("<k> Backend: $backend ($asset) -> /data/local/tmp/$backend")
 
             if (!diagnose) {
                 val cooldownSec = uptimeCooldownSeconds()
@@ -171,7 +192,7 @@ class TimerRepository internal constructor(
                 log("<k> Uptime cooldown: skipped (diagnose mode)")
             }
 
-            if (!diagnose && kernelOnlyMatchEnabled()) log("<s> warning: kernel-only match on, device model not checked")
+            if (experiment) log("<s> experiment: CVE-2026-99491 (wacom backend)")
             archive?.let { log("<k> debug log: ${it.folderPath}/${it.displayName}") }
             execute(log, archive?.folderFile?.absolutePath)
         } finally {
