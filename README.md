@@ -7,13 +7,14 @@
 > [!IMPORTANT]
 > I will not provide prebuilt APK files for this app so that this GitHub account doesn't get flagged/suspended.
 
-Android app for the Timer backend on Vivo/iQOO PD2352/V2352 devices. Requires
-Shizuku running as shell (uid 2000) and an installed SU manager. The app ships
-ARM64 Timer binaries for the existing 6.1.57/6.1.124/6.1.145 kernel mapping.
+Android app with Timer (CVE-2026-98260) and Wacom (CVE-2026-99491) root backends
+for Vivo/iQOO PD2352/V2352 devices. Requires an installed SU manager and either
+Shizuku running as shell (uid 2000) or the app's local ADB client. The app ships
+ARM64 Timer and Wacom binaries for the existing 6.1.57/6.1.124/6.1.145 kernel mapping.
 
 Tested: **OS4** `14.0.18.7.W10.V000L1` | **OS5** `15.1.14.0.W10.V000L1` | **OS6** `16.2.17.0.W10.V000L1`
 
-Features: manager selection, safemode, Timer execution/diagnostics, log export,
+Features: manager selection, safemode, Timer/Wacom root execution, diagnostics, log export,
 Appearance customization, and About. Kernel profile editing, offsets extraction and OTA parsing are not
 part of this app.
 
@@ -49,8 +50,9 @@ JDK 25 toolchain. APKs are under `build/app/outputs/apk/release/`.
 
 ## Runtime
 
-- `TimerViewModel` and `TimerRepository` coordinate the app through Shizuku.
-- `TimerUserService` stages the selected Timer asset and resolves ksud.
+- `TimerViewModel` and `TimerRepository` coordinate the selected backend through
+  Shizuku or the local ADB client.
+- `TimerUserService` stages the selected Timer/Wacom asset and resolves ksud.
 - A root manager must be selected explicitly; an unavailable selection is not
   replaced automatically by a different installed manager.
   The native script also requires the app-written `su_manager_pkg` and
@@ -92,12 +94,13 @@ exploit run.
 The UI derives from GhostLock; upstream attribution and license links remain
 in About. See [changelog](docs/project-changelog.md).
 
-## OwO What is this?
+## CVE-2026-99491
 <img width="1919" height="904" alt="image" src="https://github.com/user-attachments/assets/511bdf3f-da59-4dca-b7ce-eae49b0cce0d" />
 
-I'm researching CVE-2026-99491 rn
+CVE-2026-99491 is implemented in the app through the Wacom backend.
+Testing on the supported devices has shown an approximately **100% root success
+rate**, with **no kernel panics observed**.
 
-If the root success rate is higher I'll integrate it into this app, otherwise no worries, I'll prob still throw it up on GitHub as a small PoC.
-
-So I unarchived this repo for now.
+Enable **Advanced → Experiment: CVE-2026-99491** to select this backend.
+It runs in place without requiring a reboot; the original Timer backend remains available.
 
