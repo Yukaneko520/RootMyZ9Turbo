@@ -12,6 +12,7 @@ record layout and the recorded on-device logs as fixtures:
  4. Every store target the chain uses lies inside .data/__bss_stop.
  5. selinux_state-7 clears only `enforcing`.
 """
+import os
 import re
 import struct
 import sys
@@ -323,7 +324,7 @@ check("vr stores use the retrying variant",
       _vrh.count("write_store_retry(") == 3 and "write_store(" not in _vrh.replace("write_store_retry(", ""))
 _crh = open("cred.c", encoding="utf-8").read()
 check("cred stores use the retrying variant",
-      _crh.count("write_store_retry(") >= 6)
+      _crh.count("write_store_retry(") == 5)
 
 # --------------------------------------------------------------------------
 # 9. The three defects that made the previous rebuild non-functional.
@@ -426,13 +427,9 @@ check("tracing is stopped on the touch-create failure path",
 #     SYS_MODULE.
 cap = cd_ if 'cd_' in dir() else open("cred.c").read()
 check("securebits is cleared", "CRED_SECUREBITS" in cap)
-check("cap_bset is stamped with the field+2 trick",
-      "CRED_CAP_BSET + 2" in cap)
 check("patch_cred clears securebits",
       "write_store_retry(cred + CRED_SECUREBITS" in cap)
-check("the limited-cap fallback still carries CAP_SYS_MODULE (bit 16)",
-      "patch_caps_limited" in cap and
-      bool(0x000e00050000 >> 16 & 1), "0xe00050000")
+check("the old limited bset stamp is gone", "CRED_CAP_BSET + 2" not in cap)
 check("main stages the full cap_bset before waking the child",
       "chain_set_bset(cred, g_slide, g_spray)" in open("main.c", encoding="utf-8").read())
 check("effective is zeroed so exec rebuilds it from the full bset",
@@ -455,64 +452,22 @@ check("the parent reads enforce instead of blindly rewriting it",
 check("chmod 711 /data/adb is applied for mksh's su PATH access",
       "chmod 711 /data/adb" in open("ksu.c", encoding="utf-8").read())
 
-# 9k. Per-profile symbol tables.  Every KO import address differs between
-#     6.1.145 and the other two kernels, so one shared header would bind all
-#     273 imports to the wrong addresses on 6.1.124 / 6.1.57.
-import os
-_kall = {}
-for _v in ("6.1.57", "6.1.124", "6.1.145"):
-    _d = {}
-    for _line in open(f"../_kernel_{_v}.bin.kallsyms.txt"):
-        _a, _k, _n = _line.split()
-        _d[_n] = int(_a, 16)
-    _kall[_v] = _d
-
-_probe = "cap_capable"
-_addrs = set()
-for _v in ("6.1.57", "6.1.124", "6.1.145"):
-    _h = open(f"ksu_syms_{_v}.h", encoding="utf-8").read()
-    _m = re.search(rf'\{{"{_probe}", (0x[0-9a-f]+)ULL\}}', _h)
-    check(f"ksu_syms_{_v}.h has {_probe}", _m is not None)
-    if _m:
-        _val = int(_m.group(1), 16)
-        check(f"ksu_syms_{_v}.h address matches its kernel",
-              _val == _kall[_v][_probe], hex(_val))
-        _addrs.add(_val)
-check("the three profiles use three different addresses",
-      len(_addrs) == 3)
-
+# 9k. The offline KO binder and its per-kernel symbol tables are gone.
+for _gone in ("ksuload.c", "gen_syms.py", "ksu_syms_6.1.57.h",
+              "ksu_syms_6.1.124.h", "ksu_syms_6.1.145.h"):
+    check(f"{_gone} removed", not os.path.exists(_gone))
 _b = open("build.cmd", encoding="utf-8").read()
-check("build.cmd selects ksu_syms per profile",
-      "copy /y ksu_syms_%1.h ksu_syms.h" in _b)
-check("ksu_syms include is profile-agnostic",
-      '#include "ksu_syms.h"' in open("ksuload.c", encoding="utf-8").read())
+check("build.cmd has no ksu_syms step", "ksu_syms" not in _b)
+check("build.cmd does not compile ksuload.c", "ksuload.c" not in _b)
 
-# 9l. The vermagic candidate list and the loop that walks it must agree; an
-#     extra entry is dead code (it was " qcom "), a short list leaves a variant
-#     unbuilt and the loader reports "variant N absent".
-_ksul = open("ksuload.c", encoding="utf-8").read()
-_tags = _ksul[_ksul.find("VERMAGIC_VENDOR_TAGS[]"):]
-_tags = _tags[:_tags.find("};")]
-_n_tags = len([t for t in re.findall(r'"([^"]*)"', _tags)])
-_n_var = int(re.search(r"#define VERMAGIC_VARIANTS\s+(\d+)",
-                       open("wacom.h", encoding="utf-8").read()).group(1))
-check("the vermagic tag list matches VERMAGIC_VARIANTS", _n_tags == _n_var,
-      f"{_n_tags} tags, {_n_var} variants")
-check("the module is bound once, not once per vermagic variant",
-      "ksu_bind_once" in _ksul and _ksul.count("bind_syms(g_ko") == 1,
-      "re-reading 700 KB per variant printed the same line twice")
-
-# 9m. The ksu script must not extract the module a second time: the parent
-#     already extracted it and the uid-0 child cannot create files in
-#     /data/local/tmp (no DAC_OVERRIDE), so that probe always failed.
+# 9l. ksud late-load is the only module path.
 _ksuc = open("ksu.c", encoding="utf-8").read()
-check("the ksu script does not re-extract the module",
-      "debug extract-binary" not in _ksuc and "probe.ko" not in _ksuc)
-check("module-presence check cannot emit two zeros (grep -c || echo 0)",
-      "grep -c '^kernelsu " not in _ksuc)
-check("the script has the manual loadko fallback",
-      "fallback: manual loadko" in _ksuc and
-      "/data/local/tmp/wacom loadko" in _ksuc)
+check("the script has no manual loadko", "wacom loadko" not in _ksuc)
+check("the script checks the full CapBnd", "000001ffffffffff" in _ksuc)
+check("the script waits on /proc/modules, not a daemon PID",
+      "ksud_running" not in _ksuc and "/proc/modules" in _ksuc)
+check("the script polls debug version instead of a fixed no-op wait",
+      "debug version" in _ksuc and "sleep 15" not in _ksuc)
 
 # 9n. uhid_device is kzalloc()ed in uhid_char_open(), not UHID_CREATE2.
 #     The anchor open must be inside the trace window; the first hardware

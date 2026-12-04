@@ -20,7 +20,6 @@
 
 #define _GNU_SOURCE
 #include <dirent.h>
-#include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -90,8 +89,6 @@ struct child_report {
 #define CHAIN_P_OFF      0x280U
 #define CHAIN_D_OFF      0x320U
 #define CHAIN_E_OFF      0x980U
-#define CHAIN_BLOB_OFF   0xa00U
-#define FULLCAP          0x1ffffffffffULL
 
 int chain_anchor_create(int *fd_out, unsigned long long *base_out);
 int chain_fill_anchor(int fd, unsigned long long base,
@@ -198,16 +195,10 @@ int discover_cred(int cpu, unsigned char *raw, size_t cap,
                   pid_t *out_pid, int *out_go, int *out_st,
                   unsigned long long *out_cred, unsigned long long *out_task);
 int patch_cred(unsigned long long cred, int spray);
-int patch_caps_limited(unsigned long long cred, int spray);
 
 /* ksu.c */
 int ksu_late_load(void);
 int ksu_write_script(void);
-int ksu_extract_module(const char *ksud);
-int ksu_prepare_module(unsigned long long slide, int variant);
-#define VERMAGIC_VARIANTS 2
-int ksu_load_module(void);
-void ksu_release(void);
 void ksu_cleanup(void);
 
 /* vr.c */
