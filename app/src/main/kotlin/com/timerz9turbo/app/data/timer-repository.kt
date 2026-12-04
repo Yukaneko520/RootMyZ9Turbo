@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.core.content.edit
 import com.timerz9turbo.app.BuildConfig
 import com.timerz9turbo.app.BuildInfo
+import com.timerz9turbo.app.R
 import com.timerz9turbo.app.adb.AdbConnectionManager
 import com.timerz9turbo.app.adb.AdbKeyManager
 import com.timerz9turbo.app.adb.AdbRootCoordinator
@@ -66,10 +67,15 @@ class TimerRepository internal constructor(
         ManagerScanner.scan(context.packageManager, context.packageName)
     }
 
-    fun debugSettings() = DebugSettings(
-        exportEnabled = preferences.getBoolean("debug_export_enabled", true),
-        exportLocation = normalizeDebugLocation(preferences.getString("debug_export_location", null)),
-    )
+    fun debugSettings(): DebugSettings {
+        val savedLocation = normalizeDebugLocation(preferences.getString("debug_export_location", null))
+        val legacyDefault = savedLocation == "Download/timerZ9Turbo-log" &&
+            preferences.getString("debug_export_tree_uri", null) == null
+        return DebugSettings(
+            exportEnabled = preferences.getBoolean("debug_export_enabled", true),
+            exportLocation = if (legacyDefault) DebugSettings().exportLocation else savedLocation,
+        )
+    }
 
     fun setDebugExportEnabled(enabled: Boolean) { preferences.edit { putBoolean("debug_export_enabled", enabled) } }
     fun setDebugExportLocation(location: String, treeUri: String? = null) {
@@ -163,7 +169,7 @@ class TimerRepository internal constructor(
             if (archive?.usedFallback == true) {
                 log("<k> warning: cannot write to selected SAF folder; using MediaStore Downloads")
             }
-            log("<k> TimerZ9Turbo ${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE} build ${BuildInfo.BUILD_TIME_LABEL}")
+            log("<k> ${context.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE} build ${BuildInfo.BUILD_TIME_LABEL}")
             log("<k> Device: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
             log("<k> Root mode: $mode")
             log("<k> Backend: $backend ($asset) -> /data/local/tmp/$backend")

@@ -30,7 +30,7 @@ internal class AdbTimerRunner(
         val remote = if (experiment99491) WACOM_REMOTE else TIMER_REMOTE
         val args = nativeArgs(experiment99491, safeMode)
         val completion = "/data/local/tmp/timerZ9/complete-${System.nanoTime()}.bin"
-        val logFile = "/data/local/tmp/timerZ9/timer-adb.log"
+        val logFile = "/data/local/tmp/timerZ9/${remote.substringAfterLast('/')}-adb.log"
         try {
             onLog("<s> ADB shell ready; staging native payload")
             runRemote("mkdir -p /data/local/tmp/timerZ9")

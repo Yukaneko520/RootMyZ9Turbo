@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
             is TimerEffect.ToastFormatted ->
                 Toast.makeText(this, getString(effect.resourceId, effect.arg), Toast.LENGTH_SHORT).show()
             is TimerEffect.Clipboard -> getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("timerz9turbo-log", effect.text))
+                ?.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), effect.text))
             is TimerEffect.KeepScreenAwake -> if (effect.enabled) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

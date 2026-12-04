@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TimerZ9Turbo</string>
+    <string name="app_name">RootMyZ9Turbo</string>
     <string name="action_run">Run</string>
     <string name="action_running">Running…</string>
     <string name="advanced_settings">Advanced options</string>
@@ -24,7 +24,7 @@
     <string name="soc_label">SoC</string>
     <string name="kernel_supported">Supported</string>
     <string name="kernel_unsupported">Not supported</string>
-    <string name="kernel_unsupported_summary">This device is not supported by Timer</string>
+    <string name="kernel_unsupported_summary">This device is not supported by the selected backend</string>
     <string name="safe_mode_label">Safe mode</string>
     <string name="safe_mode_summary">Disable all modules</string>
     <string name="shizuku_label">Run via Shizuku</string>

@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import com.timerz9turbo.app.domain.model.DebugSettings
+import com.timerz9turbo.app.R
 import java.io.BufferedWriter
 import java.io.Closeable
 import java.io.File
@@ -34,7 +35,7 @@ internal class DebugAttackLog private constructor(
     private val sidecarFolders = linkedSetOf(folderPath)
     private var closed = false
 
-    /** Absolute destination for Timer log copies. */
+    /** Absolute destination for native payload log copies. */
     @Suppress("DEPRECATION")
     val folderFile: File
         get() = File(Environment.getExternalStorageDirectory(), folderPath)
@@ -97,7 +98,8 @@ internal class DebugAttackLog private constructor(
         fun open(context: Context, entry: String, folder: String, treeUri: Uri? = null): DebugAttackLog? {
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             val suffix = sequence.getAndIncrement()
-            val displayName = "timerz9turbo-$entry-$suffix.log"
+            val prefix = context.getString(R.string.app_name).lowercase(Locale.ROOT)
+            val displayName = "$prefix-$entry-$suffix.log"
             if (treeUri == null) return openDestination(context, folder, stamp, displayName)
 
             val openFallback = {

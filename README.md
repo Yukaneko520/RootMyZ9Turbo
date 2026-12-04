@@ -1,4 +1,4 @@
-# TimerZ9Turbo
+# RootMyZ9Turbo
 
 > [!CAUTION]
 > This repository is a PoC / UI and payload implementation intended for testing on devices you own or are authorized to access.
@@ -79,7 +79,11 @@ JDK 25 toolchain. APKs are under `build/app/outputs/apk/release/`.
 - Executables are installed by temporary-file rename. Manager/debug preferences
   retain their existing storage key; existing saved user documents are untouched.
 - Picked log folders use their persisted document-tree URI, including primary
-  storage folders outside Download. The default destination still uses MediaStore.
+  storage folders outside Download. The default is `Download/RootMyZ9Turbo-log`,
+  written through MediaStore. Saved legacy defaults without a document-tree URI
+  resolve to this folder; explicit custom folders remain selected and existing
+  files stay in place. Export archives use `rootmyz9turbo-` filenames and identify
+  the selected Timer/Wacom payload inside; native `.log` filenames identify it too.
   Re-select a folder saved by older builds once to retain its URI permission.
 - Build 6 uses Timer-only AIDL and a new service component, replacing ignored
   CPU/profile/force-attack arguments and the obsolete status callback.

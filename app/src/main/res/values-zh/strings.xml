@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TimerZ9Turbo</string>
+    <string name="app_name">RootMyZ9Turbo</string>
     <string name="action_run">执行</string>
     <string name="action_running">执行中…</string>
     <string name="advanced_settings">高级选项</string>
@@ -23,7 +23,7 @@
     <string name="soc_label">芯片</string>
     <string name="kernel_supported">受支持</string>
     <string name="kernel_unsupported">不支持</string>
-    <string name="kernel_unsupported_summary">此设备不受 Timer 支持</string>
+    <string name="kernel_unsupported_summary">所选后端不支持此设备</string>
     <string name="safe_mode_label">安全模式</string>
     <string name="safe_mode_summary">禁用所有模块</string>
     <string name="shizuku_label">通过 Shizuku 执行</string>

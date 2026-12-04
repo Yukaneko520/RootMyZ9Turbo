@@ -88,7 +88,7 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         val workDir = File("/data/local/tmp/timerZ9").apply {
             require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
         }
-        val logFile = File(workDir, "timer.log")
+        val logFile = File(workDir, "${payload.name}.log")
         require(!logFile.exists() || logFile.delete()) { "cannot clear the previous run log" }
         val args = nativeArgs(experiment99491, safeMode)
         callback.onLog("<b> starting ${if (experiment99491) "wacom 99491" else "timer"}: ${payload.absolutePath} $args")
@@ -96,7 +96,7 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         val command = "cd /data/local/tmp && setsid ${payload.absolutePath} $args" +
             " >${logFile.absolutePath} 2>&1 </dev/null &"
         val completion = File(workDir, "complete-${System.nanoTime()}.bin")
-        check(completion.createNewFile()) { "cannot create Timer completion file" }
+        check(completion.createNewFile()) { "cannot create payload completion file" }
         val loaded = try {
             val launcher = ProcessBuilder("/system/bin/sh", "-c", command)
             launcher.environment()["TIMERZ9_COMPLETION_PATH"] = completion.absolutePath
@@ -109,7 +109,7 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
             completion.delete()
             if (!debugDir.isNullOrBlank() && logFile.isFile) runCatching {
                 File(debugDir).mkdirs()
-                logFile.copyTo(File(debugDir, "timer-${System.currentTimeMillis()}.log"), overwrite = true)
+                logFile.copyTo(File(debugDir, "${payload.name}-${System.currentTimeMillis()}.log"), overwrite = true)
             }
             // The run is over: remove this attempt's native log so the work
             // directory holds nothing between runs.

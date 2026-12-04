@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TimerZ9Turbo</string>
+    <string name="app_name">RootMyZ9Turbo</string>
     <string name="action_run">Chạy</string>
     <string name="action_running">Đang chạy…</string>
     <string name="advanced_settings">Tuỳ chọn nâng cao</string>
@@ -23,7 +23,7 @@
     <string name="soc_label">SoC</string>
     <string name="kernel_supported">Được hỗ trợ</string>
     <string name="kernel_unsupported">Không được hỗ trợ</string>
-    <string name="kernel_unsupported_summary">Thiết bị này không được Timer hỗ trợ</string>
+    <string name="kernel_unsupported_summary">Thiết bị này không được backend đã chọn hỗ trợ</string>
     <string name="safe_mode_label">Chế độ an toàn</string>
     <string name="safe_mode_summary">Tắt tất cả module</string>
     <string name="shizuku_label">Chạy qua Shizuku</string>

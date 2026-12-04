@@ -2,7 +2,9 @@ package com.timerz9turbo.app.data
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import com.timerz9turbo.app.domain.model.DebugSettings
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +19,58 @@ import org.robolectric.shadows.ShadowBuild
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class TimerRepositoryTest {
+    @Test
+    fun `fresh install uses the branded log destination`() {
+        val repository = TimerRepository(RuntimeEnvironment.getApplication())
+        try {
+            assertEquals(DebugSettings(true, "Download/RootMyZ9Turbo-log"), repository.debugSettings())
+        } finally { repository.close() }
+    }
+
+    @Test
+    fun `legacy default migrates without changing existing log files or export toggle`() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("ghostlock_prefs", Context.MODE_PRIVATE).edit()
+            .putString("debug_export_location", "Download/timerZ9Turbo-log")
+            .putBoolean("debug_export_enabled", false).commit()
+        val directory = File(Environment.getExternalStorageDirectory(), "Download/timerZ9Turbo-log")
+        directory.mkdirs()
+        val existing = File.createTempFile("timerz9turbo-timer-", ".log", directory).apply { writeText("saved session") }
+        val repository = TimerRepository(context)
+        try {
+            assertEquals(DebugSettings(false, "Download/RootMyZ9Turbo-log"), repository.debugSettings())
+            assertEquals("saved session", existing.readText())
+            assertTrue(directory.listFiles()!!.contains(existing))
+        } finally {
+            repository.close()
+            existing.delete()
+        }
+    }
+
+    @Test
+    fun `legacy folder explicitly selected through SAF retains its destination and tree`() {
+        val context = RuntimeEnvironment.getApplication()
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FtimerZ9Turbo-log"
+        val repository = TimerRepository(context)
+        try {
+            repository.setDebugExportLocation("Download/timerZ9Turbo-log", tree)
+            assertEquals("Download/timerZ9Turbo-log", repository.debugSettings().exportLocation)
+            val prefs = context.getSharedPreferences("ghostlock_prefs", Context.MODE_PRIVATE)
+            assertEquals(tree, prefs.getString("debug_export_tree_uri", null))
+        } finally { repository.close() }
+    }
+
+    @Test
+    fun `custom paths and similarly named legacy folders remain unchanged`() {
+        val repository = TimerRepository(RuntimeEnvironment.getApplication())
+        try {
+            for (path in listOf("Download/custom", "Download/timerZ9Turbo-log/archive", "Download/TimerZ9Turbo-log")) {
+                repository.setDebugExportLocation(path)
+                assertEquals(path, repository.debugSettings().exportLocation)
+            }
+        } finally { repository.close() }
+    }
+
     @Test
     fun `selected log folder retains its URI and access permission`() {
         val context = RuntimeEnvironment.getApplication()

@@ -27,5 +27,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TimerZ9Turbo"
+rootProject.name = "RootMyZ9Turbo"
 include(":app")

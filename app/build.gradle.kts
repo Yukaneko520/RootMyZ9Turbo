@@ -14,10 +14,10 @@ plugins {
 // Keep this module's output under the repository-root build/ directory.
 layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
 
-val appName = "TimerZ9Turbo"
-val appVersionName = "1.0"
+val appName = "RootMyZ9Turbo"
+val appVersionName = "2.0"
 
-val appVersionCode = 42
+val appVersionCode = 46
 
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 

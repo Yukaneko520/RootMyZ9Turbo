@@ -73,6 +73,7 @@ class DebugAttackLogTest {
         archive.close()
         val session = File(storage.root, "Z9tb").listFiles()!!.single { it.isDirectory }
         val output = session.listFiles()!!.single()
+        assertTrue(output.name.matches(Regex("rootmyz9turbo-timer-[0-9]+\\.log")))
         assertEquals(listOf("kernel confirmed: version=41150"), output.readLines())
         assertEquals("Z9tb/${session.name}", archive.folderPath)
         assertEquals(0, downloads.insertCount)
@@ -136,6 +137,18 @@ class DebugAttackLogTest {
         assertEquals("Download/custom", archive.folderPath.substringBeforeLast('/'))
         assertEquals(archive.folderPath, downloads.lastValues!!.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
         assertEquals(listOf("custom log"), downloads.logFile.readLines())
+    }
+
+    @Test
+    fun `default exports use the branded filename and retain each backend kind`() {
+        for (kind in listOf("timer", "wacom-99491", "diagnose")) {
+            val archive = DebugAttackLog.open(context, kind, DebugSettings().exportLocation)!!
+            archive.use { it.append("$kind log") }
+            assertTrue(archive.displayName.matches(Regex("rootmyz9turbo-$kind-[0-9]+\\.log")))
+            assertEquals("Download/RootMyZ9Turbo-log", archive.folderPath.substringBeforeLast('/'))
+            assertEquals(archive.displayName, downloads.lastValues!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
+            assertEquals(listOf("$kind log"), downloads.logFile.readLines())
+        }
     }
 
     @Test
@@ -344,7 +357,8 @@ private class LogDownloadsProvider(private val storage: File) : ContentProvider(
     var deleteCount = 0
     var lastValues: ContentValues? = null
     var outputClosed = false
-    val logFile get() = File(storage, "log.txt")
+    val logFile get() = file(insertCount.toString())
+    private fun file(id: String?) = File(storage, "log-$id.txt")
 
     override fun onCreate() = true
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
@@ -364,11 +378,11 @@ private class LogDownloadsProvider(private val storage: File) : ContentProvider(
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
         if (failure == "open-throws") throw IOException("Cannot open Downloads log")
         if (failure == "open-null") return null
-        return ParcelFileDescriptor.open(logFile, ParcelFileDescriptor.parseMode(mode))
+        return ParcelFileDescriptor.open(file(uri.lastPathSegment), ParcelFileDescriptor.parseMode(mode))
     }
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
         deleteCount++
-        logFile.delete()
+        file(uri.lastPathSegment).delete()
         return 1
     }
     override fun getType(uri: Uri) = "text/plain"

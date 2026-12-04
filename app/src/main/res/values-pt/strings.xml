@@ -14,7 +14,7 @@
     <string name="action_running">Correndo…</string>
     <string name="advanced_settings">Opções avançadas</string>
     <string name="advanced_settings_summary">Diagnóstico, logs e informações do aplicativo</string>
-    <string name="app_name">TimerZ9Turbo</string>
+    <string name="app_name">RootMyZ9Turbo</string>
     <string name="copied">Registro copiado</string>
     <string name="debug_export_location">Salvar localização</string>
     <string name="debug_export_location_unsupported">Escolha uma pasta no armazenamento interno (por exemplo, Download)</string>
@@ -24,7 +24,7 @@
     <string name="kernel_label">Núcleo</string>
     <string name="kernel_supported">Suportada</string>
     <string name="kernel_unsupported">Não compatível</string>
-    <string name="kernel_unsupported_summary">Este dispositivo não é compatível com o Timer</string>
+    <string name="kernel_unsupported_summary">Este dispositivo não é compatível com o backend selecionado</string>
     <string name="log_title">Registro</string>
     <string name="manager_hide_all">Mostrar apenas compatível</string>
     <string name="manager_label">Gerenciador raiz</string>

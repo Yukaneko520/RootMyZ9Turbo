@@ -16,5 +16,5 @@ data class LogEntry(val text: String, val tone: LogTone)
 
 data class DebugSettings(
     val exportEnabled: Boolean = true,
-    val exportLocation: String = "Download/timerZ9Turbo-log",
+    val exportLocation: String = "Download/RootMyZ9Turbo-log",
 )
