@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.timerz9turbo.app.BuildConfig
 import com.timerz9turbo.app.R
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -64,8 +64,10 @@ internal fun AboutScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             SmallTopAppBar(
+                color = if (LocalAppearance.current.settings.mode == BackgroundMode.DEFAULT) MiuixTheme.colorScheme.background else Color.Transparent,
                 title = stringResource(R.string.about),
                 titleColor = MiuixTheme.colorScheme.onSurface.copy(
                     alpha = ((scrollProgress.value - 0.35f) / 0.65f).coerceIn(0f, 1f),
@@ -107,7 +109,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
                         },
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Card(
+                        top.yukonga.miuix.kmp.basic.Card(
                             modifier = Modifier.size(88.dp),
                             cornerRadius = 24.dp,
                             insideMargin = PaddingValues(0.dp),
@@ -236,7 +238,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
 
 @Composable
 private fun AboutLink(title: String, summary: String, onClick: () -> Unit) {
-    Card(
+    AppearanceCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)

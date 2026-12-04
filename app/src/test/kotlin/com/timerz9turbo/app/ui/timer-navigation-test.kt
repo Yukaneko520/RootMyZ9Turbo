@@ -6,7 +6,7 @@ import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 
 class TimerNavigationTest {
     @Test
-    fun `only main advanced adb root and about participate in navigation`() {
+    fun `main advanced adb root appearance and about participate in navigation`() {
         assertEquals(listOf(TimerScreen.Main), navigationPath(TimerUiState()))
         assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced), navigationPath(TimerUiState(advancedScreenVisible = true)))
         assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.AdbRoot),
@@ -14,6 +14,9 @@ class TimerNavigationTest {
         assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.About),
             navigationPath(TimerUiState(advancedScreenVisible = true, aboutVisible = true)))
         assertEquals(listOf(TimerScreen.Main), navigationPath(TimerUiState(aboutVisible = true)))
+        assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.Appearance),
+            navigationPath(TimerUiState(advancedScreenVisible = true, appearanceScreenVisible = true)))
+        assertEquals(listOf(TimerScreen.Main), navigationPath(TimerUiState(appearanceScreenVisible = true)))
         // The status banner opens the ADB setup without the Advanced screen.
         assertEquals(listOf(TimerScreen.Main, TimerScreen.AdbRoot),
             navigationPath(TimerUiState(adbRootScreenVisible = true)))
@@ -21,8 +24,21 @@ class TimerNavigationTest {
 
     @Test
     fun `closing advanced removes its nested screens`() {
-        val stack = navBackStackOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.About)
-        syncNavigationPath(stack, navigationPath(TimerUiState()))
-        assertEquals(listOf(TimerScreen.Main), stack.toList())
+        for (child in listOf(TimerScreen.Appearance, TimerScreen.About)) {
+            val stack = navBackStackOf(TimerScreen.Main, TimerScreen.Advanced, child)
+            syncNavigationPath(stack, navigationPath(TimerUiState(appearanceScreenVisible = true, aboutVisible = true)))
+            assertEquals(listOf(TimerScreen.Main), stack.toList())
+        }
+    }
+
+    @Test
+    fun `closing appearance returns to advanced and switching children replaces the old child`() {
+        val stack = navBackStackOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.Appearance)
+        syncNavigationPath(stack, navigationPath(TimerUiState(advancedScreenVisible = true)))
+        assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced), stack.toList())
+        syncNavigationPath(stack, navigationPath(TimerUiState(advancedScreenVisible = true, aboutVisible = true)))
+        assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.About), stack.toList())
+        syncNavigationPath(stack, navigationPath(TimerUiState(advancedScreenVisible = true, appearanceScreenVisible = true)))
+        assertEquals(listOf(TimerScreen.Main, TimerScreen.Advanced, TimerScreen.Appearance), stack.toList())
     }
 }

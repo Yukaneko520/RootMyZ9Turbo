@@ -193,8 +193,10 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
     }
     override fun onOpenAdvanced() { mutableState.update { it.copy(advancedScreenVisible = true) } }
     override fun onCloseAdvanced() {
-        mutableState.update { it.copy(advancedScreenVisible = false, aboutVisible = false, adbRootScreenVisible = false) }
+        mutableState.update { it.copy(advancedScreenVisible = false, aboutVisible = false, appearanceScreenVisible = false, adbRootScreenVisible = false) }
     }
+    override fun onOpenAppearance() { mutableState.update { it.copy(appearanceScreenVisible = true) } }
+    override fun onCloseAppearance() { mutableState.update { it.copy(appearanceScreenVisible = false) } }
     override fun onShowAbout() { mutableState.update { it.copy(aboutVisible = true, adbRootScreenVisible = false) } }
     override fun onCloseAbout() { mutableState.update { it.copy(aboutVisible = false) } }
     override fun onDebugExportChanged(enabled: Boolean) {

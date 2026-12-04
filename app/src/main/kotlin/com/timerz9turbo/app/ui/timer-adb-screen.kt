@@ -36,7 +36,6 @@ import com.timerz9turbo.app.domain.model.AdbLinkStatus
 import com.timerz9turbo.app.domain.model.AdbSetupCheck
 import com.timerz9turbo.app.domain.model.AdbSetupSnapshot
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -60,8 +59,10 @@ internal fun AdbRootScreen(
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                color = if (LocalAppearance.current.settings.mode == BackgroundMode.DEFAULT) MiuixTheme.colorScheme.background else Color.Transparent,
                 title = stringResource(R.string.adb_root_settings),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
@@ -88,7 +89,7 @@ internal fun AdbRootScreen(
                 SetupChecklistCard(state = state, actions = actions)
             }
             item(key = "options") {
-                Card {
+                AppearanceCard {
                     SwitchPreference(
                         checked = state.adbSettings.manualEnabled,
                         onCheckedChange = actions::onAdbManualChanged,
@@ -167,7 +168,7 @@ private fun SetupChecklistCard(
         )
     }
 
-    Card {
+    AppearanceCard {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
             Row(
                 modifier = Modifier
@@ -296,7 +297,7 @@ private fun checkColor(check: AdbSetupCheck): Color = when (check) {
 
 @Composable
 private fun AdbNotesCard(state: TimerUiState) {
-    Card {
+    AppearanceCard {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -22,6 +22,7 @@ data class TimerUiState(
     val logLines: List<LogEntry> = emptyList(),
     val advancedScreenVisible: Boolean = false,
     val aboutVisible: Boolean = false,
+    val appearanceScreenVisible: Boolean = false,
     val adbRootScreenVisible: Boolean = false,
     val debugExportEnabled: Boolean = true,
     val debugExportLocation: String = "",
@@ -60,6 +61,8 @@ interface TimerActions {
     fun onManagerSelected(pkg: String?)
     fun onOpenAdvanced()
     fun onCloseAdvanced()
+    fun onOpenAppearance()
+    fun onCloseAppearance()
     fun onShowAbout()
     fun onCloseAbout()
     fun onDebugExportChanged(enabled: Boolean)

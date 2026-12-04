@@ -1,6 +1,5 @@
 package com.timerz9turbo.app.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.ui.unit.sp
 import com.timerz9turbo.app.R
 import com.timerz9turbo.app.domain.model.AdbLinkStatus
 import com.timerz9turbo.app.domain.model.ShizukuStatus
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -54,8 +52,7 @@ internal fun ActivationStatusCard(
         ready -> Triple(
             when {
                 MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.secondaryContainer
-                isSystemInDarkTheme() -> Color(0xFF1A3825)
-                else -> Color(0xFFDFFAE4)
+                else -> Color(0xFF1A3825)
             },
             if (adbEnabled) R.string.adb_banner_label else R.string.kernel_supported,
             Icons.Rounded.CheckCircleOutline,
@@ -70,8 +67,7 @@ internal fun ActivationStatusCard(
         else -> Triple(
             when {
                 MiuixTheme.isDynamicColor -> MiuixTheme.colorScheme.tertiaryContainer
-                isSystemInDarkTheme() -> Color(0xFF3E2F1B)
-                else -> Color(0xFFFFF0DB)
+                else -> Color(0xFF3E2F1B)
             },
             if (adbEnabled) R.string.adb_banner_label else R.string.shizuku_label,
             if (adbEnabled) Icons.Rounded.WarningAmber else Icons.Rounded.ErrorOutline,
@@ -91,7 +87,7 @@ internal fun ActivationStatusCard(
         shizukuStatus == ShizukuStatus.PERMISSION_REQUIRED -> R.string.shizuku_status_permission_required
         else -> R.string.shizuku_status_not_running
     }
-    Card(
+    AppearanceCard(
         modifier = modifier,
         colors = CardDefaults.defaultColors(color = backgroundColor),
         onClick = when {
@@ -157,9 +153,10 @@ internal fun DeviceInfoCard(
     socName: String,
     kernelRelease: String,
     androidVersion: String,
+    experiment99491Enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    AppearanceCard(
         modifier = modifier,
         insideMargin = PaddingValues(16.dp),
     ) {
@@ -183,6 +180,10 @@ internal fun DeviceInfoCard(
                 DeviceInfoItem(
                     title = stringResource(R.string.android_label),
                     value = androidVersion,
+                )
+                DeviceInfoItem(
+                    title = stringResource(R.string.root_mode_label),
+                    value = if (experiment99491Enabled) "CVE-2026-99491" else "CVE-2026-98260",
                 )
             }
         }

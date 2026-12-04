@@ -13,16 +13,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.timerz9turbo.app.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -72,8 +73,10 @@ internal fun AdvancedScreen(
         )
     }
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                color = if (LocalAppearance.current.settings.mode == BackgroundMode.DEFAULT) MiuixTheme.colorScheme.background else Color.Transparent,
                 title = stringResource(R.string.advanced_settings),
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
@@ -97,8 +100,17 @@ internal fun AdvancedScreen(
             contentPadding = pageContentPadding(paddingValues),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item(key = "appearance") {
+                AppearanceCard {
+                    ArrowPreference(
+                        title = stringResource(R.string.appearance_title),
+                        summary = stringResource(R.string.appearance_summary),
+                        onClick = actions::onOpenAppearance,
+                    )
+                }
+            }
             item(key = "adb-root") {
-                Card {
+                AppearanceCard {
                     ArrowPreference(
                         title = stringResource(R.string.adb_root_settings),
                         summary = stringResource(R.string.adb_root_settings_summary),
@@ -107,7 +119,7 @@ internal fun AdvancedScreen(
                 }
             }
             item(key = "diagnose") {
-                Card {
+                AppearanceCard {
                     ArrowPreference(
                         title = stringResource(R.string.diagnose),
                         summary = stringResource(R.string.diagnose_summary),
@@ -116,7 +128,7 @@ internal fun AdvancedScreen(
                 }
             }
             item(key = "experiment-99491") {
-                Card {
+                AppearanceCard {
                     SwitchPreference(
                         checked = state.experiment99491Enabled,
                         onCheckedChange = { enabled ->
@@ -133,7 +145,7 @@ internal fun AdvancedScreen(
                 }
             }
             item(key = "export") {
-                Card {
+                AppearanceCard {
                     Column {
                         SwitchPreference(
                             checked = state.debugExportEnabled,
@@ -158,7 +170,7 @@ internal fun AdvancedScreen(
                 }
             }
             item(key = "about") {
-                Card {
+                AppearanceCard {
                     ArrowPreference(
                         title = stringResource(R.string.about),
                         summary = stringResource(R.string.about_summary),

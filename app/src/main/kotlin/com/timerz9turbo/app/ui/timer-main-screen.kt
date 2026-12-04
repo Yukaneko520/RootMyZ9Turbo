@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -20,8 +21,8 @@ import com.timerz9turbo.app.R
 import com.timerz9turbo.app.domain.model.AdbLinkStatus
 import com.timerz9turbo.app.domain.model.ShizukuStatus
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -39,9 +40,11 @@ internal fun MainScreen(
 ) {
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     Scaffold(
+        containerColor = Color.Transparent,
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                color = if (LocalAppearance.current.settings.mode == BackgroundMode.DEFAULT) MiuixTheme.colorScheme.background else Color.Transparent,
                 title = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
             )
@@ -119,11 +122,12 @@ private fun ControlPanel(
             socName = state.socName,
             kernelRelease = state.kernelRelease,
             androidVersion = state.androidVersion,
+            experiment99491Enabled = state.experiment99491Enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
         )
-        Card(modifier = modifier.padding(top = 12.dp)) {
+        AppearanceCard(modifier = modifier.padding(top = 12.dp)) {
             val chosenLabel = state.managerCandidates
                 .firstOrNull { it.packageName == state.selectedManagerPackage }
                 ?.label
@@ -149,7 +153,7 @@ private fun ControlPanel(
                 onClick = actions::onOpenUptimeCooldownPicker,
             )
         }
-        Card(modifier = modifier.padding(top = 12.dp)) {
+        AppearanceCard(modifier = modifier.padding(top = 12.dp)) {
             ArrowPreference(
                 title = stringResource(R.string.advanced_settings),
                 summary = stringResource(R.string.advanced_settings_summary),

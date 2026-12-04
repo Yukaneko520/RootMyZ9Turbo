@@ -14,10 +14,29 @@ ARM64 Timer binaries for the existing 6.1.57/6.1.124/6.1.145 kernel mapping.
 Tested: **OS4** `14.0.18.7.W10.V000L1` | **OS5** `15.1.14.0.W10.V000L1` | **OS6** `16.2.17.0.W10.V000L1`
 
 Features: manager selection, safemode, Timer execution/diagnostics, log export,
-and About. Kernel profile editing, offsets extraction and OTA parsing are not
+Appearance customization, and About. Kernel profile editing, offsets extraction and OTA parsing are not
 part of this app.
 
+## Appearance
 
+Open **Advanced → Appearance** to choose the default AMOLED black background,
+animated Aurora, or a custom image/video through one media chooser. The app uses
+dark Miuix colors and light status bar icons. Existing animated mesh preferences
+migrate to Aurora. Selected media retains document URI read access across restarts.
+
+The crop screen has a standard header and a contained preview matching the full
+app viewport's aspect ratio. Pan, pinch, reset, or adjust zoom, then apply to save.
+Cancel leaves the current selection unchanged.
+
+Card opacity, backdrop blur, background dim, corner radius, and glass border
+update immediately through native Miuix preference controls, with a live card
+preview. Video volume starts muted; playback pauses while the app is in the
+background and releases resources when removed. Reset restores AMOLED black and
+the default card settings.
+
+Video uses native playback and shared hardware backdrop rendering for card blur.
+Device testing is still needed to assess media compatibility, visual alignment,
+and performance. Unreadable media shows an error and uses the default background.
 
 ## Build and verify
 
