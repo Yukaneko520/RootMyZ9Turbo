@@ -67,7 +67,6 @@ int ksu_write_script(void)
         "  case \"$KV\" in *\"Kernel Version: 0\"*) ;; *) break;; esac\n"
         "  sleep 0.2; i=$((i+1))\n"
         "done\n"
-        "chmod 711 /data/adb 2>/dev/null\n"
         "MODS=0\n"
         "grep -q '^kernelsu ' /proc/modules 2>/dev/null && MODS=1\n"
         "echo \"[ksu] modules_final=$MODS\"\n"

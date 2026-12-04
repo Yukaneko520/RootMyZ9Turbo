@@ -449,9 +449,6 @@ check("leak enables the kmem events before calibrating",
 check("the parent reads enforce instead of blindly rewriting it",
       'rd_file("/sys/fs/selinux/enforce"' in mj3)
 
-check("chmod 711 /data/adb is applied for mksh's su PATH access",
-      "chmod 711 /data/adb" in open("ksu.c", encoding="utf-8").read())
-
 # 9k. The offline KO binder and its per-kernel symbol tables are gone.
 for _gone in ("ksuload.c", "gen_syms.py", "ksu_syms_6.1.57.h",
               "ksu_syms_6.1.124.h", "ksu_syms_6.1.145.h"):
@@ -468,6 +465,8 @@ check("the script waits on /proc/modules, not a daemon PID",
       "ksud_running" not in _ksuc and "/proc/modules" in _ksuc)
 check("the script polls debug version instead of a fixed no-op wait",
       "debug version" in _ksuc and "sleep 15" not in _ksuc)
+check("/data/adb keeps its original mode (no 711 workaround)",
+      "chmod 711 /data/adb" not in _ksuc)
 
 # 9n. uhid_device is kzalloc()ed in uhid_char_open(), not UHID_CREATE2.
 #     The anchor open must be inside the trace window; the first hardware
