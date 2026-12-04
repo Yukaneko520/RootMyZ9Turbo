@@ -43,10 +43,7 @@
     <string name="diagnose">Chẩn đoán</string>
     <string name="diagnose_summary">Trace id + chẩn đoán porting (không UAF, an toàn để chạy)</string>
     <string name="experiment_99491">Thử nghiệm: CVE-2026-99491</string>
-    <string name="experiment_99491_summary">Dùng backend wacom thay cho timer. Chạy tại chỗ, không cần khởi động lại. Chỉ kiểm chứng với SukiSU; KernelSU nạp được module và su hoạt động nhưng app quản lý không dùng được driver. Sai profile có thể gây panic thiết bị.</string>
-    <string name="experiment_99491_dialog_title">CVE-2026-99491 thử nghiệm</string>
-    <string name="experiment_99491_dialog_message">Chế độ này chỉ được kiểm chứng với SukiSU. KernelSU 3.3.1 nạp được module và su hoạt động, nhưng app quản lý không lấy được driver nên báo chưa root. Các trình quản lý khác chưa được thử — báo lỗi cho @Koskori trên Telegram. Sai kernel profile có thể gây panic thiết bị.</string>
-    <string name="experiment_99491_dialog_confirm">Bật</string>
+    <string name="experiment_99491_summary">Root bằng backend Wacom.</string>
     <string name="manager_picker_no_detected">Không phát hiện libksud.so. Dùng Hiện tất cả ứng dụng để chọn trình quản lý.</string>
     <string name="manager_picker_loading">Đang tải ứng dụng…</string>
     <string name="manager_picker_error">Không tải được ứng dụng. Mở lại để thử.</string>

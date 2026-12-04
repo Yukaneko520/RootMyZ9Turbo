@@ -44,10 +44,7 @@
     <string name="diagnose">Diagnose</string>
     <string name="diagnose_summary">Trace ids + porting diag (no UAF, safe to run)</string>
     <string name="experiment_99491">Experiment: CVE-2026-99491</string>
-    <string name="experiment_99491_summary">Wacom backend instead of the timer backend. Runs in place, no reboot needed. Verified only with SukiSU; KernelSU loads the module and su works, but its manager app cannot use the driver. A wrong kernel profile can panic the device.</string>
-    <string name="experiment_99491_dialog_title">Experimental CVE-2026-99491</string>
-    <string name="experiment_99491_dialog_message">This mode is verified only with SukiSU. KernelSU 3.3.1 loads the module and su works, but its manager app cannot retrieve the driver, so it reports not-rooted. Other managers are untested — report failures to @Koskori on Telegram. A wrong kernel profile can panic the device.</string>
-    <string name="experiment_99491_dialog_confirm">Enable</string>
+    <string name="experiment_99491_summary">Root using the Wacom backend.</string>
     <string name="manager_picker_no_detected">No libksud.so detected. Use Show all apps to select your manager.</string>
     <string name="manager_picker_loading">Loading apps…</string>
     <string name="manager_picker_error">Could not load apps. Reopen to retry.</string>

@@ -26,7 +26,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal val UPTIME_COOLDOWN_OPTIONS = listOf(0, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+internal val UPTIME_COOLDOWN_OPTIONS = listOf(0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180)
 
 @Composable
 internal fun TimerUptimeCooldownPickerSheet(

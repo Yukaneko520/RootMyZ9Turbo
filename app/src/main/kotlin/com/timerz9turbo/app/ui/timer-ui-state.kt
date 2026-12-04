@@ -26,7 +26,7 @@ data class TimerUiState(
     val adbRootScreenVisible: Boolean = false,
     val debugExportEnabled: Boolean = true,
     val debugExportLocation: String = "",
-    val experiment99491Enabled: Boolean = false,
+    val experiment99491Enabled: Boolean = true,
     val managerCandidates: List<ManagerScanner.Candidate> = emptyList(),
     val selectedManagerPackage: String? = null,
     val managerPickerVisible: Boolean = false,

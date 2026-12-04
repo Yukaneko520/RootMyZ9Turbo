@@ -105,6 +105,6 @@ CVE-2026-99491 is implemented in the app through the Wacom backend.
 Testing on the supported devices has shown an approximately **100% root success
 rate**, with **no kernel panics observed**.
 
-Enable **Advanced → Experiment: CVE-2026-99491** to select this backend.
-It runs in place without requiring a reboot; the original Timer backend remains available.
+**Advanced → Experiment: CVE-2026-99491** is enabled by default.
+It runs in place without requiring a reboot; turn it off to use the original Timer backend.
 

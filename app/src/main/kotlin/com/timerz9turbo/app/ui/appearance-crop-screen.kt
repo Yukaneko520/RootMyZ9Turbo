@@ -99,7 +99,7 @@ internal fun AppearanceCropScreen(
             Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(description, modifier = Modifier.weight(1f),
+                    Text(description, modifier = Modifier.weight(1f).padding(end = 12.dp),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     TextButton(stringResource(R.string.appearance_crop_reset),
                         onClick = { onCropChange(BackgroundCrop()) })

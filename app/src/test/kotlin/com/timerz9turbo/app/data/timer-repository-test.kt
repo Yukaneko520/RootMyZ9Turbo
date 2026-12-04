@@ -115,12 +115,27 @@ class TimerRepositoryTest {
         val first = TimerRepository(context)
         try {
             assertEquals(60, first.uptimeCooldownSeconds())
-            first.setUptimeCooldownSeconds(30)
-            assertEquals(30, first.uptimeCooldownSeconds())
+            first.setUptimeCooldownSeconds(180)
+            assertEquals(180, first.uptimeCooldownSeconds())
         } finally { first.close() }
         val second = TimerRepository(context)
         try {
-            assertEquals(30, second.uptimeCooldownSeconds())
+            assertEquals(180, second.uptimeCooldownSeconds())
+        } finally { second.close() }
+    }
+
+    @Test
+    fun `experiment 99491 defaults on and preserves an explicit opt out`() {
+        val context = RuntimeEnvironment.getApplication()
+        val first = TimerRepository(context)
+        try {
+            assertTrue(first.experiment99491Enabled())
+            first.setExperiment99491Enabled(false)
+            assertFalse(first.experiment99491Enabled())
+        } finally { first.close() }
+        val second = TimerRepository(context)
+        try {
+            assertFalse(second.experiment99491Enabled())
         } finally { second.close() }
     }
 

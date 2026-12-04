@@ -58,7 +58,7 @@ class TimerRepository internal constructor(
             (experiment99491Enabled() && knownKernelProfile(snap.kernelRelease) != null))
     }
     fun setSafeModeEnabled(enabled: Boolean) { safeModeEnabled = enabled }
-    fun experiment99491Enabled(): Boolean = preferences.getBoolean(PREF_EXPERIMENT_99491, false)
+    fun experiment99491Enabled(): Boolean = preferences.getBoolean(PREF_EXPERIMENT_99491, true)
     fun setExperiment99491Enabled(enabled: Boolean) { preferences.edit { putBoolean(PREF_EXPERIMENT_99491, enabled) } }
     fun selectedManagerPackage(): String? = preferences.getString(ManagerScanner.PREF_KEY, null)?.takeIf { it.isNotBlank() }
     fun setSelectedManagerPackage(pkg: String?) { preferences.edit { putString(ManagerScanner.PREF_KEY, pkg) } }

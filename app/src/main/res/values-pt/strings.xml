@@ -43,10 +43,7 @@
     <string name="diagnose_summary">IDs de rastreamento e diagnóstico de portabilidade (sem UAF)</string>
     <string name="diagnose">Diagnóstico</string>
     <string name="experiment_99491">Experimental: CVE-2026-99491</string>
-    <string name="experiment_99491_summary">Backend wacom em vez do timer. Executa no local, sem reiniciar. Verificado apenas com SukiSU; o KernelSU carrega o módulo e o su funciona, mas seu aplicativo gerenciador não consegue usar o driver. Um perfil errado pode causar panic no dispositivo.</string>
-    <string name="experiment_99491_dialog_title">CVE-2026-99491 experimental</string>
-    <string name="experiment_99491_dialog_message">Este modo só foi verificado com SukiSU. O KernelSU 3.3.1 carrega o módulo e o su funciona, mas seu aplicativo gerenciador não consegue obter o driver, então informa que não há root. Outros gerenciadores não foram testados — relate falhas para @Koskori no Telegram. Um profile errado pode causar panic no dispositivo.</string>
-    <string name="experiment_99491_dialog_confirm">Ativar</string>
+    <string name="experiment_99491_summary">Obter root com o backend Wacom.</string>
     <string name="manager_picker_no_detected">libksud.so não detectado. Use Mostrar todos os aplicativos para selecionar o gerenciador.</string>
     <string name="manager_picker_loading">Carregando aplicativos…</string>
     <string name="manager_picker_error">Não foi possível carregar os aplicativos. Reabra para tentar novamente.</string>
