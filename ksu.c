@@ -38,38 +38,75 @@ int ksu_write_script(void)
         "echo \"[ksu] ksud=$KSUD version=$(\"$KSUD\" --version 2>&1 | head -1)\"\n"
         "echo \"[ksu] ksu_info=$(\"$KSUD\" debug info 2>&1 | tr '\\n' ' ')\"\n"
         /*
-         * The parent already extracted the module and staged a symbol-bound,
-         * vermagic-corrected copy as ksu_patched.ko.N, so the child only calls
-         * finit_module.  That has to happen inside the permissive window the
-         * parent opened, i.e. before the `echo 1 > enforce` at the end.
+         * Full-cap path first.  With cap_bset = 0x01ffffffffff the shell
+         * has CAP_SYS_ADMIN (setns + kptr_restrict), CAP_DAC_OVERRIDE
+         * (/data/local/tmp 0771), CAP_SYS_MODULE (init_module) and
+         * CAP_MAC_ADMIN, so the manager's own ksud can locate the KO,
+         * bind kallsyms, replace the vendor vermagic and call init_module
+         * itself.  That is the timer-native flow.
+         *
+         * The parent's pre-bound ksu_patched.ko.N remains the fallback:
+         * if the chain did not land, the child only has the old fixed-word
+         * bset and uses `wacom loadko` before asking late-load to install.
          */
-        "if ! grep -q '^kernelsu ' /proc/modules; then\n"
-        "  echo \"[ksu] pre-load enforce=$(cat /sys/fs/selinux/enforce 2>&1)\"\n"
-        "  /data/local/tmp/wacom loadko 2>&1; echo \"[ksu] loadko rc=$?\"\n"
+        "CAPBND=$(sed -n 's/^CapBnd:[[:space:]]*//p' /proc/self/status)\n"
+        "CAPEFF=$(sed -n 's/^CapEff:[[:space:]]*//p' /proc/self/status)\n"
+        "echo \"[ksu] capbnd=$CAPBND capeff=$CAPEFF\"\n"
+        "LATE=0\n"
+        "MODS=0\n"
+        "grep -q '^kernelsu ' /proc/modules 2>/dev/null && MODS=1\n"
+        "if [ \"$CAPBND\" = \"000001ffffffffff\" ] && [ \"$MODS\" = \"0\" ]; then\n"
+        "  echo '[ksu] full caps: ksud late-load loads kernelsu.ko'\n"
+        "  \"$KSUD\" late-load --allow-shell --package-name \"$PKG\"; RC=$?\n"
+        "  echo \"[ksu] late-load rc=$RC\"\n"
+        /* Wait for the daemon to finish loading, not for the launcher.  A
+         * failed load must not race the fallback loadko against a second
+         * in-flight module load. */
+        "  i=0\n"
+        "  while [ $i -lt 100 ]; do\n"
+        "    MODS=0\n"
+        "    grep -q '^kernelsu ' /proc/modules 2>/dev/null && MODS=1\n"
+        "    [ \"$MODS\" != \"0\" ] && break\n"
+        "    sleep 0.2; i=$((i+1))\n"
+        "  done\n"
+        "  [ \"$MODS\" != \"0\" ] && LATE=1\n"
         "fi\n"
-        "echo \"[ksu] modules_loaded=$(grep -c '^kernelsu ' /proc/modules 2>/dev/null || echo 0)\"\n"
-        "if [ \"$(grep -c '^kernelsu ' /proc/modules 2>/dev/null || echo 0)\" = \"0\" ]; then\n"
+        "MODS=0\n"
+        "grep -q '^kernelsu ' /proc/modules 2>/dev/null && MODS=1\n"
+        "if [ \"$MODS\" = \"0\" ]; then\n"
+        "  echo '[ksu] fallback: manual loadko'\n"
+        "  /data/local/tmp/wacom loadko 2>&1; echo \"[ksu] loadko rc=$?\"\n"
+        "  LATE=0\n"
+        "fi\n"
+        "chmod 711 /data/adb 2>/dev/null\n"
+        "MODS=0\n"
+        "grep -q '^kernelsu ' /proc/modules 2>/dev/null && MODS=1\n"
+        "echo \"[ksu] modules_loaded=$MODS\"\n"
+        "if [ \"$MODS\" = \"0\" ]; then\n"
         "  echo '[ksu] module not loaded; skipping late-load install'\n"
-        "else\n"
+        "elif [ \"$LATE\" = \"0\" ]; then\n"
         "  \"$KSUD\" late-load --allow-shell "
         "--package-name \"$PKG\"\n"
         "  echo \"[ksu] late-load rc=$?\"\n"
         "  echo \"[ksu] ksu_ver=$(\"$KSUD\" debug version 2>&1 | head -1)\"\n"
         "fi\n"
-        /* late-load daemonizes. Its launcher exiting does not mean init is done. */
-        "ksud_running() {\n"
-        "  for exe in /proc/[0-9]*/exe; do\n"
-        "    [ \"$exe\" -ef \"$KSUD\" ] || continue\n"
-        /* sulogd shares this executable but must not hold up late-load completion. */
-        "    cmd=$(tr '\\000' '\\n' 2>/dev/null < \"${exe%/exe}/cmdline\" | sed -n '2p')\n"
-        "    [ \"$cmd\" = late-load ] && return 0\n"
-        "  done\n"
-        "  return 1\n"
-        "}\n"
-        "echo '[ksu] waiting for late-load to finish'\n"
-        "while ksud_running; do sleep 0.2; done\n"
-        "echo '[ksu] late-load finished'\n"
-        "echo \"[ksu] modules_final=$(grep -c '^kernelsu ' /proc/modules 2>/dev/null || echo 0)\"\n"
+        /*
+         * late-load double-forks and its optional scripts may still be
+         * running.  Root only needs the kernel driver, which is already
+         * live once modules_loaded=1.  Poll the driver's own version for
+         * at most 2s; do not wait for late-load's async scripts or for a
+         * daemon PID to disappear.
+         */
+        "i=0\n"
+        "while [ $i -lt 10 ]; do\n"
+        "  KV=$(\"$KSUD\" debug version 2>&1 | grep 'Kernel Version:' | head -1)\n"
+        "  echo \"[ksu] debug_version=$KV\"\n"
+        "  case \"$KV\" in *\"Kernel Version: 0\"*) ;; *) break;; esac\n"
+        "  sleep 0.2; i=$((i+1))\n"
+        "done\n"
+        "MODS=0\n"
+        "grep -q '^kernelsu ' /proc/modules 2>/dev/null && MODS=1\n"
+        "echo \"[ksu] modules_final=$MODS\"\n"
         "echo 1 > /sys/fs/selinux/enforce 2>/dev/null\n"
         "echo \"[ksu] enforce=$(getenforce)\"\n";
     static const char path[] = "/data/local/tmp/ksu_stage.sh";

@@ -196,7 +196,11 @@ int discover_cred(int cpu, unsigned char *raw, size_t cap,
  * words once, then the caller wakes the child and reads its report; a lost
  * store shows up as a non-zero uid in that report and is named there.
  */
-int patch_caps(unsigned long long cred, int spray);
+int patch_caps_limited(unsigned long long cred, int spray);
+
+/* securebits is the only cred field the profile does not already define
+ * (cap_bset is CRED_CAP_BSET in target.h). */
+#define CRED_SECUREBITS 0x24U
 
 static int patch_cred_once(unsigned long long cred, int spray)
 {
@@ -215,11 +219,14 @@ static int patch_cred_once(unsigned long long cred, int spray)
  * Eight bytes at CRED_UID+0, +8, +0x10, +0x18 cover exactly those four pairs,
  * the same four timer-native clears.
  *
- * Capabilities need one extra pair of stores, and the reason is measured:
- * this device's `run` reached uid 0 with `CapPrm/CapEff = 0` and
+ * This device's `run` reached uid 0 with `CapPrm/CapEff = 0` and
  * `CapBnd = 0x8000c0`, so `finit_module` was denied and the manager never
- * loaded.  See patch_caps() for the SECBIT_NOROOT explanation and the
- * field+2 stamp.
+ * loaded.  Android's SECBIT_NOROOT is why: clearing it lets the kernel
+ * rebuild permitted/effective from cap_bset at the next uid-0 exec.
+ *
+ * patch_cred() clears the ids and securebits; main.c then stages the
+ * bounding set.  The EV_PWR chain is the full-cap path (0x1ffffffffff);
+ * patch_caps_limited() is the old fixed-word fallback (0x000e000500c0).
  *
  * Verification is the child's own report (see main.c and child_report), not
  * /proc: that is what timer-native does and why.
@@ -227,45 +234,27 @@ static int patch_cred_once(unsigned long long cred, int spray)
 int patch_cred(unsigned long long cred, int spray)
 {
     (void)patch_cred_once(cred, spray);
-    return patch_caps(cred, spray);
+    /*
+     * SECBIT_NOROOT must be clear before the next exec.  A zero word at
+     * cred+0x24 clears securebits and cap_inheritable; the kernel then
+     * rebuilds permitted/effective from cap_bset for a uid-0 exec.
+     * cap_bset itself is set by the EV_PWR chain (full) or by
+     * patch_caps_limited() (fallback) after this returns.
+     */
+    (void)write_store_retry(cred + CRED_SECUREBITS, 1, spray, "cap.securebits");
+    return 0;
 }
 
-/* securebits is the only cred field the profile does not already define
- * (cap_bset is CRED_CAP_BSET in target.h). */
-#define CRED_SECUREBITS 0x24U
-
 /*
- * The capability fix, from the measured failure.
- *
- * The recorded `run` reached `[child] woke uid=0 euid=0` but reported
- * `CapPrm: 0 / CapEff: 0 / CapBnd: 0x8000c0`.  `finit_module` needs
- * CAP_SYS_MODULE in *effective*, so `ksud late-load` returned 0 without
- * loading anything and the manager never came up.
- *
- * Android sets SECBIT_NOROOT on the shell domain.  With that bit set,
- * execve() clears permitted and effective for uid 0 -- that is the zero in the
- * log -- so writing permitted/effective before the exec would be wiped again.
- * With the bit clear, the kernel grants `permitted = effective = cap_bset` to
- * a uid-0 process at exec, and that value propagates through every later exec
- * (sh, then ksud).
- *
- * So two stores, not four:
- *
- *   1. zero cred+0x24   -> securebits = 0 (also clears cap_inheritable)
- *   2. stamp cred+0x42  -> cap_bset = 0x000e00050000
- *
- * The stamp starts at field+2 because the 8-byte store is
- * `05 00 0e 00 00 00 00 00`: two bytes into the u64 leaves the cap word as
- * 0x000e00050000, i.e. CAP_SYS_MODULE(16), CAP_SYS_CHROOT(18),
- * CAP_MAC_ADMIN(33), CAP_SYSLOG(34), CAP_WAKE_ALARM(35).  That is the same
- * field+2 trick w61258 uses for its CapBnd write (cred+0x4a on 6.12).
- *
- * The shell's own 0x8000c0 bounding set has no SYS_MODULE, which is why the
- * bounding set itself must be widened here.
+ * Fallback bounding-set stamp.  This is the old fixed-word path: the switch
+ * word at field+2 can only produce 0x000e000500c0 (SYS_MODULE, SYS_CHROOT,
+ * MAC_ADMIN, SYSLOG, WAKE_ALARM plus the shell's own low bits).  It stays
+ * as the safety net for a boot where the EV_PWR chain cannot be armed
+ * (anchor base missing, reclaim miss, or a chain-bootstrap failure); the
+ * script then uses the manual `wacom loadko` + ksud install path.
  */
-int patch_caps(unsigned long long cred, int spray)
+int patch_caps_limited(unsigned long long cred, int spray)
 {
-    (void)write_store_retry(cred + CRED_SECUREBITS, 1, spray, "cap.securebits");
-    (void)write_store_retry(cred + CRED_CAP_BSET + 2, 0, spray, "cap.bset");
+    (void)write_store_retry(cred + CRED_CAP_BSET + 2, 0, spray, "cap.bset.limited");
     return 0;
 }
