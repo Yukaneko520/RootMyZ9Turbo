@@ -17,7 +17,7 @@ layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
 val appName = "RootMyZ9Turbo"
 val appVersionName = "2.0"
 
-val appVersionCode = 46
+val appVersionCode = 48
 
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 
