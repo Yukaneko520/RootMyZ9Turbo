@@ -9,3 +9,4 @@ ksu_syms.h
 *.o
 *.pyc
 __pycache__/
+wacom-6.6.127

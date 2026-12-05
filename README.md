@@ -1,14 +1,16 @@
-# wacom-native — CVE-2026-99491 for vivo/iQOO PD2352
+# wacom-native - CVE-2026-99491 for vivo/iQOO PD2352 and PD2507
 
 Native backend for the wacom HID sibling `touch_input` use-after-free on the
-three Z9 Turbo kernels.  The chain gives the uid-0 child a full bounding set
-and lets the manager's own `ksud late-load` load KernelSU.
+Z9 Turbo family (6.1) and the Z10 Turbo+ (6.6).  The chain gives the uid-0
+child a full bounding set and lets the manager's own `ksud late-load` load
+KernelSU.
 
 | binary | kernel |
 |---|---|
 | `wacom` | `6.1.145-android14-11-maybe-dirty` |
 | `wacom-6.1.124` | `6.1.124-android14-11-maybe-dirty` |
 | `wacom-6.1.57` | `6.1.57-android14-11-maybe-dirty` |
+| `wacom-6.6.127` | `6.6.127-android15-8-...` (Z10 Turbo+, PD2507) |
 
 ```powershell
 .\build.cmd              # NDK 29; publishes into ..\TimerZ9Turbo-src\app\src\main\assets\
@@ -36,12 +38,17 @@ run        full chain: cred patch, EV_PWR caps, selinux window, ksud late-load
 3. **vr.ko disarm.** Three zero stores: `thread_info.flags`, the tagB slot, and
    `__tracepoint_sys_exit.funcs`.
 4. **Cred patch.** Four zero stores clear uid/gid, suid/sgid, euid/egid,
-   fsuid/fsgid; one more clears `securebits`/`cap_inheritable`.
+   fsuid/fsgid; one more clears `securebits` (and `cap_inheritable` on 6.1).
 5. **Full caps.** The EV_PWR chain writes `cap_bset = 0x01ffffffffff`; one
    zero store clears `cap_effective`, so `execve()` rebuilds
    permitted/effective exactly from the full bounding set.
-6. **SELinux window.** One zero word ending on `selinux_state.enforcing`
-   (`state - 7`), leaving `initialized = 1`.
+6. **SELinux window.** 6.1: one zero word ending on
+   `selinux_state.enforcing` (`state - 7`), leaving `initialized = 1`.
+   6.6: no `checkreqprot`, and `security_sid_to_context_core()` tests
+   `initialized` bit 0. The EV_PWR chain writes
+   `16 00 01 00 00 00 00 00` at `state - 1`: `enforcing = 0`,
+   `initialized = 1`. The old EV_SW word wrote `0x0e` (bit 0 clear), which
+   made SELinux treat the policy as unloaded.
 7. **KernelSU.** The staged script runs the selected manager's
    `ksud late-load --allow-shell --package-name <pkg>`.  It lowers
    `kptr_restrict`, binds kallsyms, replaces the vendor vermagic from
@@ -66,8 +73,9 @@ pointer.  That is what broke applications on the earlier port.
 
 So `trace.c` reads all eight per-CPU buffers and requires two records:
 
-1. the touch `input_dev` allocation — `req == 1616`, `alloc == 2048`
-2. a spray allocation at **that exact pointer** — `req == 2048`, `alloc == 2048`
+1. the touch `input_dev` allocation - `req == 1616` on 6.1 / `1632` on 6.6,
+   `alloc == 2048`
+2. a spray allocation at **that exact pointer** - `req == 2048`, `alloc == 2048`
 
 The allocation is not attributable to our pid: `uhid_dev_create2` only queues a
 work item, and `hid_add_device -> wacom_probe -> wacom_register_inputs` runs in
@@ -102,8 +110,8 @@ reclaimed touch input_dev (EV_SW)
 at `vals[0]`; the EV_SW/SYN tail is dropped by D's `evbit`.  One write at
 `cred + CRED_CAP_BSET - 2` with `{0xffff, 0x01ffffff}` produces
 `cap_bset = 0x01ffffffffff`.  The anchor's `uhid_device` base is read from
-the `kmalloc` record of size 9272/alloc 16384 in the anchor-open window; if
-that record is missing, the chain aborts the run.
+the `kmalloc` record of size 9272 (6.1) / 9264 (6.6), alloc 16384, in the
+anchor-open window; if that record is missing, the chain aborts the run.
 
 The anchor base is the `struct uhid_device` allocated by `uhid_char_open()`,
 not by `UHID_CREATE2`; the `open("/dev/uhid")` must therefore be inside the
@@ -123,9 +131,9 @@ With the full bounding set the normal path is the manager's own `ksud`:
    `CAP_DAC_OVERRIDE` (`/data/local/tmp`), `CAP_SYS_MODULE` (`init_module`)
    and `CAP_MAC_ADMIN`;
 3. `ksud late-load --allow-shell --package-name <pkg>` extracts its own
-   `android14-6.1_kernelsu.ko`, lowers `kptr_restrict`, reads kallsyms, binds
-   the imports, replaces the vendor vermagic from `/dev/kmsg` and calls
-   `init_module()`;
+   `android14-6.1_kernelsu.ko` (or `android15-6.6_kernelsu.ko` on the Z10),
+   lowers `kptr_restrict`, reads kallsyms, binds the imports, replaces the
+   vendor vermagic from `/dev/kmsg` and calls `init_module()`;
 4. the script waits for `kernelsu` in `/proc/modules`, polls
    `ksud debug version` for a positive `Kernel Version`, restores Enforcing
    and exits.
@@ -148,8 +156,8 @@ does.
 
 `vr.c` performs the three zero stores timer-native uses: `task+0x00` (work bit +
 tag A), `task+0x28` (tag B, inside the 48-byte `thread_info`), and
-`__tracepoint_sys_exit+0x40`.  `vr.ko` cannot be removed without unlocking the
-bootloader.
+`__tracepoint_sys_exit+TP_FUNCS` (`+0x40` on 6.1, `+0x48` on 6.6).  `vr.ko`
+cannot be removed without unlocking the bootloader.
 
 ## Measured caveats
 
@@ -166,8 +174,9 @@ bootloader.
 
 The module always comes from the APK of the manager actually selected; the
 script takes `ksud` from the app-written `ksud_path`.  Tested with SukiSU
-(Nova 3.0.0) and KernelSU (weishu 3.3.1).  The manager must ship an
-`android14-6.1_kernelsu.ko` asset and a ksud that supports `late-load`.
+(Nova 3.0.0), KernelSU (weishu 3.3.1), and FinaSU 1.8.2 (`me.yuki.fina`,
+Z10 Turbo+).  The manager must ship the matching `kernelsu.ko` asset
+(`android14-6.1` or `android15-6.6`) and a ksud that supports `late-load`.
 
 ## License
 

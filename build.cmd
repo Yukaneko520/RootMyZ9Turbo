@@ -1,5 +1,5 @@
 @echo off
-REM Build wacom-native for all three PD2352 kernels, then publish into the app.
+REM Build wacom-native for every supported kernel, then publish into the app.
 REM Usage: build.cmd   (run inside wacom-native\)
 setlocal enabledelayedexpansion
 set NDK=H:\Android\Sdk\ndk\29.0.14206865\toolchains\llvm\prebuilt\windows-x86_64\bin
@@ -14,6 +14,8 @@ if not exist "%NDK%\aarch64-linux-android35-clang.cmd" (
 )
 
 call :build 6.1.145 wacom
+if errorlevel 1 exit /b 1
+call :build 6.6.127 wacom-6.6.127
 if errorlevel 1 exit /b 1
 call :build 6.1.124 wacom-6.1.124
 if errorlevel 1 exit /b 1
