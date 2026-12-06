@@ -5,7 +5,7 @@
 > This repository is provided "as is", without warranty of any kind, and I am not responsible for any damage or issues caused by using this tool.
 
 > [!IMPORTANT]
-> I will not provide prebuilt APK files for this app so that this GitHub account doesn't get flagged/suspended.
+> ~~I will not provide prebuilt APK files for this app so that this GitHub account doesn't get flagged/suspended.~~
 
 Android app with Timer (CVE-2026-98260) and Wacom (CVE-2026-99491) root backends
 for Vivo/iQOO PD2352/V2352 devices. Requires an installed SU manager and either
@@ -99,7 +99,6 @@ The UI derives from GhostLock; upstream attribution and license links remain
 in About. See [changelog](docs/project-changelog.md).
 
 ## CVE-2026-99491
-<img width="1919" height="904" alt="image" src="https://github.com/user-attachments/assets/511bdf3f-da59-4dca-b7ce-eae49b0cce0d" />
 
 CVE-2026-99491 is implemented in the app through the Wacom backend.
 Testing on the supported devices has shown an approximately **100% root success
