@@ -4,9 +4,6 @@
 > This repository is a PoC / UI and payload implementation intended for testing on devices you own or are authorized to access.
 > This repository is provided "as is", without warranty of any kind, and I am not responsible for any damage or issues caused by using this tool.
 
-> [!IMPORTANT]
-> ~~I will not provide prebuilt APK files for this app so that this GitHub account doesn't get flagged/suspended.~~
-
 Android app with Timer (CVE-2026-98260) and Wacom (CVE-2026-99491) root backends
 for Vivo/iQOO PD2352/V2352 devices. Requires an installed SU manager and either
 Shizuku running as shell (uid 2000) or the app's local ADB client. The app ships
