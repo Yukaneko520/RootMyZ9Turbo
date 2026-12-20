@@ -42,8 +42,6 @@
     <string name="soc_label">SoC</string>
     <string name="diagnose_summary">IDs de rastreamento e diagnóstico de portabilidade (sem UAF)</string>
     <string name="diagnose">Diagnóstico</string>
-    <string name="experiment_99491">Experimental: CVE-2026-99491</string>
-    <string name="experiment_99491_summary">Obter root com o backend Wacom.</string>
     <string name="manager_picker_no_detected">libksud.so não detectado. Use Mostrar todos os aplicativos para selecionar o gerenciador.</string>
     <string name="manager_picker_loading">Carregando aplicativos…</string>
     <string name="manager_picker_error">Não foi possível carregar os aplicativos. Reabra para tentar novamente.</string>
@@ -135,6 +133,8 @@
     <string name="appearance_choose_media">Escolher imagem ou vídeo</string>
     <string name="appearance_video_audio">Áudio do vídeo</string>
     <string name="root_mode_label">Modo root</string>
+    <string name="root_mode_option_histogram">CVE-2026-99235 (experimental)</string>
+    <string name="root_mode_option_wacom">CVE-2026-99491 (padrão)</string>
     <string name="appearance_card_effects">Efeitos dos cartões</string>
     <string name="appearance_crop_reset">Redefinir</string>
     <string name="appearance_background">Fundo</string>

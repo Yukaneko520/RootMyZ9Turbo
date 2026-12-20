@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import com.timerz9turbo.app.domain.model.DebugSettings
+import com.timerz9turbo.app.shizuku.RootMode
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,18 +126,51 @@ class TimerRepositoryTest {
     }
 
     @Test
-    fun `experiment 99491 defaults on and preserves an explicit opt out`() {
+    fun `root mode defaults to wacom and persists across instances`() {
         val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("ghostlock_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         val first = TimerRepository(context)
         try {
-            assertTrue(first.experiment99491Enabled())
-            first.setExperiment99491Enabled(false)
-            assertFalse(first.experiment99491Enabled())
+            assertEquals(RootMode.WACOM, first.rootMode())
+            first.setRootMode(RootMode.HISTOGRAM)
+            assertEquals(RootMode.HISTOGRAM, first.rootMode())
         } finally { first.close() }
         val second = TimerRepository(context)
         try {
-            assertFalse(second.experiment99491Enabled())
+            assertEquals(RootMode.HISTOGRAM, second.rootMode())
+            second.setRootMode(RootMode.TIMER)
         } finally { second.close() }
+        val third = TimerRepository(context)
+        try {
+            assertEquals(RootMode.TIMER, third.rootMode())
+        } finally { third.close() }
+    }
+
+    @Test
+    fun `legacy experiment switches migrate to the matching root mode`() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("ghostlock_prefs", Context.MODE_PRIVATE)
+
+        prefs.edit().clear()
+            .putBoolean("experiment_cve_99491", true)
+            .putBoolean("experiment_cve_99235", false).commit()
+        val wacom = TimerRepository(context)
+        try { assertEquals(RootMode.WACOM, wacom.rootMode()) } finally { wacom.close() }
+
+        prefs.edit().clear()
+            .putBoolean("experiment_cve_99491", true)
+            .putBoolean("experiment_cve_99235", true).commit()
+        val histogram = TimerRepository(context)
+        try { assertEquals(RootMode.HISTOGRAM, histogram.rootMode()) } finally { histogram.close() }
+
+        prefs.edit().clear().putBoolean("experiment_cve_99491", false).commit()
+        val timer = TimerRepository(context)
+        try { assertEquals(RootMode.TIMER, timer.rootMode()) } finally { timer.close() }
+
+        prefs.edit().putBoolean("experiment_cve_99235", true)
+            .putString("root_mode", "timer").commit()
+        val saved = TimerRepository(context)
+        try { assertEquals(RootMode.TIMER, saved.rootMode()) } finally { saved.close() }
     }
 
     @Test
@@ -155,7 +189,7 @@ class TimerRepositoryTest {
     }
 
     @Test
-    fun `experiment 99491 bypasses the device gate for known kernels`() {
+    fun `non-timer root modes bypass the device gate for known kernels`() {
         val previous = System.getProperty("os.version")
         try {
             System.setProperty("os.version", "6.1.57-android14-11-maybe-dirty")
@@ -164,11 +198,13 @@ class TimerRepositoryTest {
             ShadowBuild.setModel("unrelated-model")
             val repository = TimerRepository(RuntimeEnvironment.getApplication())
             try {
-                repository.setExperiment99491Enabled(false)
+                repository.setRootMode(RootMode.TIMER)
                 assertFalse(repository.snapshot().kernelSupported)
-                repository.setExperiment99491Enabled(true)
+                repository.setRootMode(RootMode.WACOM)
                 assertTrue(repository.snapshot().kernelSupported)
-                repository.setExperiment99491Enabled(false)
+                repository.setRootMode(RootMode.HISTOGRAM)
+                assertTrue(repository.snapshot().kernelSupported)
+                repository.setRootMode(RootMode.TIMER)
                 assertFalse(repository.snapshot().kernelSupported)
             } finally { repository.close() }
         } finally {
@@ -177,7 +213,7 @@ class TimerRepositoryTest {
     }
 
     @Test
-    fun `experiment 99491 stays closed for unknown kernels`() {
+    fun `all root modes stay closed for unknown kernels`() {
         val previous = System.getProperty("os.version")
         try {
             System.setProperty("os.version", "6.6.89-android15-8-g0879e4330b3c")
@@ -186,9 +222,10 @@ class TimerRepositoryTest {
             ShadowBuild.setModel("unrelated-model")
             val repository = TimerRepository(RuntimeEnvironment.getApplication())
             try {
-                repository.setExperiment99491Enabled(true)
-                assertFalse(repository.snapshot().kernelSupported)
-                repository.setExperiment99491Enabled(false)
+                for (mode in listOf(RootMode.TIMER, RootMode.WACOM, RootMode.HISTOGRAM)) {
+                    repository.setRootMode(mode)
+                    assertFalse("$mode must not claim an unknown kernel", repository.snapshot().kernelSupported)
+                }
             } finally { repository.close() }
         } finally {
             if (previous != null) System.setProperty("os.version", previous)

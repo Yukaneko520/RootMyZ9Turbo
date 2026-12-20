@@ -46,10 +46,10 @@ class ShizukuTimerRunner(private val context: Context) {
         safeMode: Boolean,
         debugDir: String?,
         managerPackage: String?,
-        experiment99491: Boolean,
+        backend: String,
         onLog: (String) -> Unit,
     ): Int = execute(onLog) { service, callback ->
-        service.runTimer(safeMode, debugDir, managerPackage, experiment99491, callback)
+        service.runTimer(safeMode, debugDir, managerPackage, backend, callback)
     }
 
     suspend fun runDiagnose(onLog: (String) -> Unit): Int =

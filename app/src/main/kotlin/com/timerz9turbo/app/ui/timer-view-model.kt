@@ -8,6 +8,7 @@ import com.timerz9turbo.app.domain.model.AdbLinkStatus
 import com.timerz9turbo.app.domain.model.SetupActionResult
 import com.timerz9turbo.app.domain.model.ShizukuStatus
 import com.timerz9turbo.app.domain.usecase.FormatLogUseCase
+import com.timerz9turbo.app.shizuku.RootMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -50,7 +51,7 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
                 kernelSupported = snapshot.kernelSupported, safeModeEnabled = snapshot.safeModeEnabled,
                 shizukuStatus = snapshot.shizukuStatus, selectedManagerPackage = repository.selectedManagerPackage(),
                 debugExportEnabled = settings.exportEnabled, debugExportLocation = settings.exportLocation,
-                experiment99491Enabled = repository.experiment99491Enabled(),
+                rootMode = repository.rootMode(),
                 adbSettings = adbSettings,
                 adbLinkStatus = adbSnap?.linkStatus ?: adbStatus,
                 adbSnapshot = adbSnap ?: it.adbSnapshot,
@@ -106,13 +107,14 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
         }
         mutableState.update { it.copy(running = true, executionSheetVisible = true, executionSheetDismissible = false) }
         send(TimerEffect.KeepScreenAwake(true))
+        val startLabel = rootModeStartLabel(current.rootMode)
         when {
             diagnose -> appendLog("==== diagnose (timer ids, no UAF) ====")
             adbMode -> {
-                appendLog("==== start ${if (current.experiment99491Enabled) "Wacom 99491" else "Timer"}/ADB ====")
+                appendLog("==== start $startLabel/ADB ====")
                 send(TimerEffect.Toast(R.string.adb_root_started))
             }
-            else -> appendLog("==== start ${if (current.experiment99491Enabled) "Wacom 99491" else "Timer"}/Shizuku ====")
+            else -> appendLog("==== start $startLabel/Shizuku ====")
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -150,6 +152,20 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
     override fun onSafeModeChanged(enabled: Boolean) {
         repository.setSafeModeEnabled(enabled)
         mutableState.update { it.copy(safeModeEnabled = enabled) }
+    }
+
+    override fun onOpenRootModePicker() {
+        mutableState.update { it.copy(rootModePickerVisible = true) }
+    }
+
+    override fun onCloseRootModePicker() {
+        mutableState.update { it.copy(rootModePickerVisible = false) }
+    }
+
+    override fun onRootModeSelected(mode: RootMode) {
+        repository.setRootMode(mode)
+        mutableState.update { it.copy(rootMode = mode, rootModePickerVisible = false) }
+        refreshAccessStatus()
     }
 
     override fun onOpenUptimeCooldownPicker() {
@@ -204,9 +220,10 @@ class TimerViewModel(private val repository: TimerRepository) : ViewModel(), Tim
         mutableState.update { it.copy(debugExportEnabled = enabled) }
     }
     override fun onDebugExportLocationPick() = send(TimerEffect.PickDebugFolder)
-    override fun onExperiment99491Changed(enabled: Boolean) {
-        repository.setExperiment99491Enabled(enabled)
-        refreshAccessStatus()
+    private fun rootModeStartLabel(mode: RootMode): String = when (mode) {
+        RootMode.HISTOGRAM -> "Histogram 99235"
+        RootMode.WACOM -> "Wacom 99491"
+        RootMode.TIMER -> "Timer"
     }
     fun onDebugExportLocationPicked(location: String?, treeUri: String? = null) {
         if (location == null) { send(TimerEffect.Toast(R.string.debug_export_location_unsupported)); return }

@@ -63,6 +63,14 @@ class TimerLogFormatTest {
     }
 
     @Test
+    fun `histogram info tag is progress while star keeps its warning tone`() {
+        assertEquals(LogTone.Progress, format("[  314.120] [hist] prep h2w1: capture hit polls=1 topup=512").tone)
+        assertEquals(LogTone.Progress, format("[  314.100] [hist] tracefs: ring not growable, staying at 7 KB").tone)
+        assertEquals(LogTone.Warning, format("[  330.700] [*] safemode ON").tone)
+        assertEquals(LogTone.Error, format("[  314.141] [!] ABORT: slot not reclaimed; H2 holds a dangling reference").tone)
+    }
+
+    @Test
     fun `wacom native tags are coloured instead of falling through to white`() {
         assertEquals(LogTone.Progress, format("[  331.002] [ksu] manager pkg=com.sukisu.nova").tone)
         assertEquals(LogTone.Error, format("[  331.004] [ksu] module extract FAILED in /data/local/tmp").tone)

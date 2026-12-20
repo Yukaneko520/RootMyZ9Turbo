@@ -153,7 +153,6 @@ internal fun DeviceInfoCard(
     socName: String,
     kernelRelease: String,
     androidVersion: String,
-    experiment99491Enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     AppearanceCard(
@@ -180,10 +179,6 @@ internal fun DeviceInfoCard(
                 DeviceInfoItem(
                     title = stringResource(R.string.android_label),
                     value = androidVersion,
-                )
-                DeviceInfoItem(
-                    title = stringResource(R.string.root_mode_label),
-                    value = if (experiment99491Enabled) "CVE-2026-99491" else "CVE-2026-98260",
                 )
             }
         }

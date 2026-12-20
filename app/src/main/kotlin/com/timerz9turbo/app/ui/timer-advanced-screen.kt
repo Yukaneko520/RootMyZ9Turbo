@@ -90,16 +90,6 @@ internal fun AdvancedScreen(
                     )
                 }
             }
-            item(key = "experiment-99491") {
-                AppearanceCard {
-                    SwitchPreference(
-                        checked = state.experiment99491Enabled,
-                        onCheckedChange = actions::onExperiment99491Changed,
-                        title = stringResource(R.string.experiment_99491),
-                        summary = stringResource(R.string.experiment_99491_summary),
-                    )
-                }
-            }
             item(key = "export") {
                 AppearanceCard {
                     Column {

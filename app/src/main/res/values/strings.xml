@@ -43,8 +43,6 @@
     <string name="debug_export_location_unsupported">Pick a folder on internal storage (e.g. Download)</string>
     <string name="diagnose">Diagnose</string>
     <string name="diagnose_summary">Trace ids + porting diag (no UAF, safe to run)</string>
-    <string name="experiment_99491">Experiment: CVE-2026-99491</string>
-    <string name="experiment_99491_summary">Root using the Wacom backend.</string>
     <string name="manager_picker_no_detected">No libksud.so detected. Use Show all apps to select your manager.</string>
     <string name="manager_picker_loading">Loading apps…</string>
     <string name="manager_picker_error">Could not load apps. Reopen to retry.</string>
@@ -136,6 +134,9 @@
     <string name="appearance_choose_media">Choose image or video</string>
     <string name="appearance_video_audio">Video audio</string>
     <string name="root_mode_label">Root mode</string>
+    <string name="root_mode_option_timer" translatable="false">CVE-2026-98260</string>
+    <string name="root_mode_option_histogram">CVE-2026-99235 (experimental)</string>
+    <string name="root_mode_option_wacom">CVE-2026-99491 (default)</string>
     <string name="appearance_card_effects">Card effects</string>
     <string name="appearance_crop_reset">Reset</string>
     <string name="appearance_background">Background</string>

@@ -127,7 +127,9 @@ class FormatLogUseCase {
          * marker/native-tag checks; otherwise every native line falls through to
          * Default and the whole run renders near-white. */
         val clockPrefix = Regex("^\\[\\s*\\d+\\.\\d{3}]\\s")
-        /* Tagged lines the native binaries print themselves (no <b>/<s>/<k>). */
-        val nativeTags = listOf("[ksu]", "[cred]", "[child]", "[safemode]")
+        /* Tagged lines the native binaries print themselves (no <b>/<s>/<k>).
+         * `[hist]` is histogram-native's neutral info tag (`[*]` stays the
+         * warning tone used by timer-native). */
+        val nativeTags = listOf("[ksu]", "[cred]", "[child]", "[safemode]", "[hist]")
     }
 }

@@ -17,14 +17,15 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         safeMode: Boolean,
         debugDir: String?,
         managerPackage: String?,
-        experiment99491: Boolean,
+        backend: String?,
         callback: ITimerCallback,
     ) =
         execute(callback) {
+            val resolvedBackend = backend ?: BACKEND_TIMER
             withTemporaryKsud(File("/data/local/tmp/ksud"), callback::onLog) { daemon ->
-                val payload = installPayload(experiment99491)
+                val payload = installPayload(resolvedBackend)
                 try {
-                    runLocked(payload, daemon, safeMode, debugDir, managerPackage, experiment99491, callback)
+                    runLocked(payload, daemon, safeMode, debugDir, managerPackage, resolvedBackend, callback)
                 } finally {
                     // The staged payload is this app's litter, not the chain's.
                     // The detached native process has already exited by the time
@@ -40,7 +41,7 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         safeMode: Boolean,
         debugDir: String?,
         managerPackage: String?,
-        experiment99491: Boolean,
+        backend: String,
         callback: ITimerCallback,
     ): Int {
         val resolved = requireNotNull(ManagerScanner.resolveKsud(context.packageManager, managerPackage)) {
@@ -54,18 +55,18 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         File("/data/local/tmp/ksud_path").writeText(daemon.absolutePath + "\n")
         callback.onLog("<s> SU manager resolved: ${resolved.packageName}")
         callback.onLog("<s> ksud resolved: ${daemon.absolutePath}")
-        callback.onLog("[*] safemode ${if (safeMode) "ON" else "OFF"}")
+        callback.onLog("<b> safemode ${if (safeMode) "ON" else "OFF"}")
 
         // The wacom chain's tracefs setup can fail in a process even though the
         // same binary succeeds in the next one (measured: 20s of retries inside
         // one process saw no records, the next process found them in 0.19s).
         // A fresh process is what changes the outcome, so pre-flight it with
         // `leak` (calibrate only: no UAF, no kernel write).
-        if (experiment99491) {
+        if (backendNeedsTracePrecheck(backend)) {
             val attempts = 5
             var ready = false
             for (attempt in 1..attempts) {
-                callback.onLog("[*] tracefs pre-check $attempt/$attempts")
+                callback.onLog("<b> tracefs pre-check $attempt/$attempts")
                 val probe = ProcessBuilder(payload.absolutePath, "leak")
                     .directory(File("/data/local/tmp"))
                     .redirectErrorStream(true).start()
@@ -90,8 +91,8 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
         }
         val logFile = File(workDir, "${payload.name}.log")
         require(!logFile.exists() || logFile.delete()) { "cannot clear the previous run log" }
-        val args = nativeArgs(experiment99491, safeMode)
-        callback.onLog("<b> starting ${if (experiment99491) "wacom 99491" else "timer"}: ${payload.absolutePath} $args")
+        val args = nativeArgsForBackend(backend, safeMode)
+        callback.onLog("<b> starting ${backendShortLabel(backend)}: ${payload.absolutePath} $args")
         // Detach so the parked native process continues holding its credential page.
         val command = "cd /data/local/tmp && setsid ${payload.absolutePath} $args" +
             " >${logFile.absolutePath} 2>&1 </dev/null &"
@@ -116,11 +117,11 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
             logFile.delete()
         }
         require(loaded) {
-            if (experiment99491) "KernelSU not confirmed by kernel API after the wacom run (retry when the device is idle)"
+            if (backend != BACKEND_TIMER) "KernelSU not confirmed by kernel API after the ${backendShortLabel(backend)} run (retry when the device is idle)"
             else "KernelSU not confirmed by kernel API after Timer completion (reboot then retry)"
         }
         callback.onLog(
-            if (experiment99491) "[+] KernelSU confirmed"
+            if (backend != BACKEND_TIMER) "[+] KernelSU confirmed"
             else "[+] KernelSU confirmed; native credential holder remains parked",
         )
         return 0
@@ -173,10 +174,10 @@ class TimerUserService(private val context: Context) : ITimerUserService.Stub() 
     }
 
     /** Stage the payload for the selected backend. */
-    private fun installPayload(experiment99491: Boolean): File {
+    private fun installPayload(backend: String): File {
         val release = System.getProperty("os.version", "").orEmpty()
-        val asset = nativeAssetFor(release, experiment99491)
-        val remote = if (experiment99491) "/data/local/tmp/wacom" else "/data/local/tmp/timer"
+        val asset = nativeAssetForBackend(release, backend)
+        val remote = nativeRemoteForBackend(backend)
         return context.assets.open(asset).use { KsudLibrary.stage(it, File(remote)) }
     }
 
@@ -213,33 +214,76 @@ internal fun timerAssetFor(release: String): String = when (knownKernelProfile(r
     else -> "timer"
 }
 
-/**
- * Native backend chosen by the experiment switch.
- *
- * Experiment mode selects the CVE-2026-99491 wacom backend; the default keeps
- * the proven timer backend.  Both are shipped per release, so a mode change
- * needs no kernel profile edit.
- */
-internal fun nativeAssetFor(release: String, experiment99491: Boolean): String =
-    if (!experiment99491) timerAssetFor(release)
-    else when (knownKernelProfile(release)) {
+internal const val BACKEND_TIMER = "timer"
+internal const val BACKEND_WACOM = "wacom"
+internal const val BACKEND_HISTOGRAM = "histogram"
+
+/** Root modes shown in the Root mode menu; [backend] is also the persisted value. */
+enum class RootMode(val backend: String) {
+    TIMER(BACKEND_TIMER),
+    HISTOGRAM(BACKEND_HISTOGRAM),
+    WACOM(BACKEND_WACOM),
+    ;
+
+    companion object {
+        val DEFAULT = WACOM
+
+        fun fromPreference(value: String?): RootMode? = entries.firstOrNull { it.backend == value }
+    }
+}
+
+/** Maps the two experiment switches of older versions to the single Root mode. */
+internal fun rootModeFromLegacySwitches(histogramEnabled: Boolean, experiment99491: Boolean): RootMode =
+    when {
+        histogramEnabled -> RootMode.HISTOGRAM
+        experiment99491 -> RootMode.WACOM
+        else -> RootMode.TIMER
+    }
+
+internal fun nativeAssetForBackend(release: String, backend: String): String = when (backend) {
+    BACKEND_HISTOGRAM -> when (knownKernelProfile(release)) {
+        "6.1.57" -> "histogram-6.1.57"
+        "6.1.124" -> "histogram-6.1.124"
+        else -> "histogram"
+    }
+    BACKEND_WACOM -> when (knownKernelProfile(release)) {
         "6.1.57" -> "wacom-6.1.57"
         "6.1.124" -> "wacom-6.1.124"
         else -> "wacom"
     }
+    else -> timerAssetFor(release)
+}
+
+internal fun nativeRemoteForBackend(backend: String): String = "/data/local/tmp/$backend"
+
+internal fun backendLabel(backend: String): String = when (backend) {
+    BACKEND_WACOM -> "Wacom 99491"
+    BACKEND_HISTOGRAM -> "Histogram 99235"
+    else -> "Timer"
+}
+
+internal fun backendShortLabel(backend: String): String = when (backend) {
+    BACKEND_WACOM -> "wacom 99491"
+    BACKEND_HISTOGRAM -> "histogram 99235"
+    else -> "timer"
+}
+
+internal fun backendNeedsTracePrecheck(backend: String): Boolean = backend != BACKEND_TIMER
 
 /**
  * CLI arguments for the selected backend.
  *
- * Safe mode is a real action in both: the timer binary takes `fake safemode`,
- * the wacom binary takes `run safemode`, and both disable every
- * /data/adb/modules entry before ksud loads.  It must never be mapped to a
- * logging flag.
+ * Safe mode is a real action in every backend: the timer binary takes
+ * `fake safemode`, the wacom and histogram binaries take `run safemode`, and
+ * all of them disable every /data/adb/modules entry before ksud loads. It
+ * must never be mapped to a logging flag.
  */
-internal fun nativeArgs(experiment99491: Boolean, safeMode: Boolean): String {
-    val base = if (experiment99491) "run" else "fake"
-    return if (safeMode) "$base safemode" else base
-}
+internal fun nativeArgsForBackend(backend: String, safeMode: Boolean): String =
+    if (backend == BACKEND_TIMER) {
+        if (safeMode) "fake safemode" else "fake"
+    } else {
+        if (safeMode) "run safemode" else "run"
+    }
 
 /** Kernel release substring identifying a shipped Timer backend, or null when unknown. */
 internal fun knownKernelProfile(release: String): String? =

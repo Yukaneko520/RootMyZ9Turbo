@@ -2,10 +2,15 @@ package com.timerz9turbo.app.adb
 
 import android.content.Context
 import com.timerz9turbo.app.data.ManagerScanner
+import com.timerz9turbo.app.shizuku.BACKEND_TIMER
 import com.timerz9turbo.app.shizuku.TimerTiming
+import com.timerz9turbo.app.shizuku.backendLabel
+import com.timerz9turbo.app.shizuku.backendNeedsTracePrecheck
+import com.timerz9turbo.app.shizuku.backendShortLabel
 import com.timerz9turbo.app.shizuku.kernelVersionFromOutput
-import com.timerz9turbo.app.shizuku.nativeArgs
-import com.timerz9turbo.app.shizuku.nativeAssetFor
+import com.timerz9turbo.app.shizuku.nativeArgsForBackend
+import com.timerz9turbo.app.shizuku.nativeAssetForBackend
+import com.timerz9turbo.app.shizuku.nativeRemoteForBackend
 import com.timerz9turbo.app.shizuku.timerAssetFor
 
 /**
@@ -20,15 +25,16 @@ internal class AdbTimerRunner(
     fun run(
         safeMode: Boolean,
         managerPackage: String?,
-        experiment99491: Boolean,
+        backend: String,
         onLog: (String) -> Unit,
     ): Int {
         val resolved = ManagerScanner.resolveKsud(context.packageManager, managerPackage)
             ?: throw IllegalStateException("No unambiguous ksud in the selected root manager")
         val release = System.getProperty("os.version", "").orEmpty()
-        val asset = nativeAssetFor(release, experiment99491)
-        val remote = if (experiment99491) WACOM_REMOTE else TIMER_REMOTE
-        val args = nativeArgs(experiment99491, safeMode)
+        val asset = nativeAssetForBackend(release, backend)
+        val remote = nativeRemoteForBackend(backend)
+        val binary = remote.substringAfterLast('/')
+        val args = nativeArgsForBackend(backend, safeMode)
         val completion = "/data/local/tmp/timerZ9/complete-${System.nanoTime()}.bin"
         val logFile = "/data/local/tmp/timerZ9/${remote.substringAfterLast('/')}-adb.log"
         try {
@@ -40,19 +46,16 @@ internal class AdbTimerRunner(
             runRemote("printf '%s\\n' $KSUD_REMOTE > $KSUD_PATH_REMOTE")
             onLog("<s> SU manager: ${resolved.packageName}")
             onLog("<s> ksud: $KSUD_REMOTE")
-            onLog("[*] safemode ${if (safeMode) "ON" else "OFF"}")
+            onLog("<b> safemode ${if (safeMode) "ON" else "OFF"}")
 
-            // The wacom chain's tracefs setup can fail in a process even though
-            // the same binary succeeds in the next one (measured: 20s of retries
-            // inside one process saw no records, the next process found them in
-            // 0.19s).  A fresh process is what changes the outcome, so pre-flight
-            // it with `leak` (calibrate only: no UAF, no kernel write) and only
-            // start the real run once it passes.
-            if (experiment99491) {
+            // Both experimental chains use tracefs; pre-flight with `leak`
+            // (calibrate only: no UAF, no kernel write) in a fresh process and
+            // only start the real run once it passes.
+            if (backendNeedsTracePrecheck(backend)) {
                 val attempts = 5
                 for (attempt in 1..attempts) {
-                    onLog("[*] tracefs pre-check $attempt/$attempts")
-                    val probe = client.exec("cd /data/local/tmp && ./wacom leak", timeoutMs = 3_000)
+                    onLog("<b> tracefs pre-check $attempt/$attempts")
+                    val probe = client.exec("cd /data/local/tmp && ./$binary leak", timeoutMs = 3_000)
                     probe.output.lineSequence().filter { it.isNotBlank() }.forEach(onLog)
                     if (probe.exitCode == 0) break
                     if (attempt == attempts) {
@@ -63,7 +66,7 @@ internal class AdbTimerRunner(
             }
 
             runRemote("rm -f ${q(completion)} ${q(logFile)}; : > ${q(completion)}; : > ${q(logFile)}")
-            onLog("<b> starting ${if (experiment99491) "wacom 99491" else "timer"} via ADB: $remote $args")
+            onLog("<b> starting ${backendShortLabel(backend)} via ADB: $remote $args")
 
             val script = """
                 cd /data/local/tmp
@@ -95,22 +98,22 @@ internal class AdbTimerRunner(
                 }
             }
             if (timedOut) {
-                onLog("[!] ${if (experiment99491) "Wacom 99491" else "Timer"} did not complete within ${TimerTiming.LOG_WATCH_MS / 1000}s")
+                onLog("[!] ${backendLabel(backend)} did not complete within ${TimerTiming.LOG_WATCH_MS / 1000}s")
                 return 1
             }
             if (completionValue != "1") {
-                onLog("[!] ${if (experiment99491) "Wacom 99491" else "Timer"} completion event: ${completionValue ?: "missing"}")
+                onLog("[!] ${backendLabel(backend)} completion event: ${completionValue ?: "missing"}")
                 return 1
             }
             if (!confirmKernel(onLog)) {
                 onLog(
-                    if (experiment99491) "[!] KernelSU not confirmed by kernel API (wacom run failed; retry when the device is idle)"
+                    if (backend != BACKEND_TIMER) "[!] KernelSU not confirmed by kernel API (${backendShortLabel(backend)} run failed; retry when the device is idle)"
                     else "[!] KernelSU not confirmed by kernel API (reboot then retry)",
                 )
                 return 1
             }
             onLog(
-                if (experiment99491) "[+] KernelSU confirmed"
+                if (backend != BACKEND_TIMER) "[+] KernelSU confirmed"
                 else "[+] KernelSU confirmed; native credential holder remains parked",
             )
             return 0
@@ -177,7 +180,7 @@ internal class AdbTimerRunner(
         runCatching {
             val probe = client.exec("$remote build", timeoutMs = 10_000)
             probe.output.lineSequence()
-                .filter { it.startsWith("timer ") || it.startsWith("wacom ") }
+                .filter { it.startsWith("timer ") || it.startsWith("wacom ") || it.startsWith("histogram ") }
                 .take(2).forEach { onLog("<s> $it") }
         }
     }

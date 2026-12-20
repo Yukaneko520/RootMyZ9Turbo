@@ -42,8 +42,6 @@
     <string name="debug_export_location_unsupported">Chọn một thư mục trong bộ nhớ trong (ví dụ Download)</string>
     <string name="diagnose">Chẩn đoán</string>
     <string name="diagnose_summary">Trace id + chẩn đoán porting (không UAF, an toàn để chạy)</string>
-    <string name="experiment_99491">Thử nghiệm: CVE-2026-99491</string>
-    <string name="experiment_99491_summary">Root bằng backend Wacom.</string>
     <string name="manager_picker_no_detected">Không phát hiện libksud.so. Dùng Hiện tất cả ứng dụng để chọn trình quản lý.</string>
     <string name="manager_picker_loading">Đang tải ứng dụng…</string>
     <string name="manager_picker_error">Không tải được ứng dụng. Mở lại để thử.</string>
@@ -135,6 +133,8 @@
     <string name="appearance_choose_media">Chọn hình ảnh hoặc video</string>
     <string name="appearance_video_audio">Âm thanh video</string>
     <string name="root_mode_label">Chế độ Root</string>
+    <string name="root_mode_option_histogram">CVE-2026-99235 (thử nghiệm)</string>
+    <string name="root_mode_option_wacom">CVE-2026-99491 (mặc định)</string>
     <string name="appearance_card_effects">Hiệu ứng thẻ</string>
     <string name="appearance_crop_reset">Đặt lại</string>
     <string name="appearance_background">Hình nền</string>

@@ -119,6 +119,7 @@ internal fun TimerApp(
                         effects = NavDisplayEffects(cornerClipRadius = rememberNavSystemCornerRadius(), dimAmount = 0f),
                         onBack = {
                             when {
+                                state.rootModePickerVisible -> actions.onCloseRootModePicker()
                                 state.uptimeCooldownPickerVisible -> actions.onCloseUptimeCooldownPicker()
                                 state.managerPickerVisible -> actions.onCloseManagerPicker()
                                 state.executionSheetVisible -> {
@@ -152,6 +153,7 @@ internal fun TimerApp(
                     }
                     TimerExecutionSheet(state = state, actions = actions)
                     TimerManagerPickerSheet(state = state, actions = actions)
+                    TimerRootModePickerSheet(state = state, actions = actions)
                     TimerUptimeCooldownPickerSheet(state = state, actions = actions)
                 }
             }

@@ -4,10 +4,11 @@
 > This repository is a PoC / UI and payload implementation intended for testing on devices you own or are authorized to access.
 > This repository is provided "as is", without warranty of any kind, and I am not responsible for any damage or issues caused by using this tool.
 
-Android app with Timer (CVE-2026-98260) and Wacom (CVE-2026-99491) root backends
-for Vivo/iQOO PD2352/V2352 devices. Requires an installed SU manager and either
-Shizuku running as shell (uid 2000) or the app's local ADB client. The app ships
-ARM64 Timer and Wacom binaries for the existing 6.1.57/6.1.124/6.1.145 kernel mapping.
+Android app with Timer (CVE-2026-98260), Wacom (CVE-2026-99491) and
+Histogram (CVE-2026-99235) root backends for Vivo/iQOO PD2352/V2352 devices.
+Requires an installed SU manager and either Shizuku running as shell (uid
+2000) or the app's local ADB client. The app ships ARM64 Timer, Wacom and
+Histogram binaries for the existing 6.1.57/6.1.124/6.1.145 kernel mapping.
 
 Tested: **OS4** `14.0.18.7.W10.V000L1` | **OS5** `15.1.14.0.W10.V000L1` | **OS6** `16.2.17.0.W10.V000L1`
 
@@ -95,12 +96,34 @@ exploit run.
 The UI derives from GhostLock; upstream attribution and license links remain
 in About. See [changelog](docs/project-changelog.md).
 
+## Root mode
+
+The **Root mode** menu on the main screen selects the backend:
+
+- **CVE-2026-98260** — original Timer backend.
+- **CVE-2026-99235 (experimental)** — Histogram backend.
+- **CVE-2026-99491 (default)** — Wacom backend.
+
+The selected mode is saved locally. Upgrading from an older build migrates the
+former experiment switches to the matching root mode.
+
 ## CVE-2026-99491
 
 CVE-2026-99491 is implemented in the app through the Wacom backend.
 Testing on the supported devices has shown an approximately **100% root success
 rate**, with **no kernel panics observed**.
 
-**Advanced → Experiment: CVE-2026-99491** is enabled by default.
-It runs in place without requiring a reboot; turn it off to use the original Timer backend.
+**Root mode → CVE-2026-99491 (default)** is selected by default.
+It runs in place without requiring a reboot; choose CVE-2026-98260 to use the
+original Timer backend instead.
+
+## CVE-2026-99235
+
+CVE-2026-99235 is implemented through the Histogram backend in
+`../histogram-native`; its assets are `histogram`, `histogram-6.1.57` and
+`histogram-6.1.124`. Select **Root mode → CVE-2026-99235 (experimental)** to
+use it. The tracefs pre-flight (`histogram leak`) runs in fresh processes before
+the full chain, and success is confirmed through the manager's `ksud debug
+version`. The chain leaves parked payload holders and clears
+`ok_to_free_tracepoints` until the next hard reboot.
 

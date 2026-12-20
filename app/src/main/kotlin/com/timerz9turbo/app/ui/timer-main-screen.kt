@@ -122,12 +122,16 @@ private fun ControlPanel(
             socName = state.socName,
             kernelRelease = state.kernelRelease,
             androidVersion = state.androidVersion,
-            experiment99491Enabled = state.experiment99491Enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
         )
         AppearanceCard(modifier = modifier.padding(top = 12.dp)) {
+            ArrowPreference(
+                title = stringResource(R.string.root_mode_label),
+                summary = rootModeLabel(state.rootMode),
+                onClick = actions::onOpenRootModePicker,
+            )
             val chosenLabel = state.managerCandidates
                 .firstOrNull { it.packageName == state.selectedManagerPackage }
                 ?.label

@@ -8,24 +8,26 @@ import org.junit.Test
 /**
  * Guards the packaged native payloads.
  *
- * Both backends ship per kernel profile: the timer backend from
- * `timer-native`, the wacom backend from `wacom-native`.  A stale or
- * truncated copy silently runs the previous code on a device, which is
- * exactly the failure this test prevents.
+ * All three backends ship per kernel profile: the timer backend from
+ * `timer-native`, the wacom backend from `wacom-native`, and the histogram
+ * backend from `histogram-native`.  A stale or truncated copy silently runs
+ * the previous code on a device, which is exactly the failure this test
+ * prevents.
  */
 class TimerAssetTest {
     private val assets = File("src/main/assets")
 
     private fun asset(name: String) = File(assets, name)
 
-    /** Every mapped kernel profile ships both backends. */
+    /** Every mapped kernel profile ships all backends. */
     private val expected = listOf(
         "timer", "timer-6.1.57", "timer-6.1.124",
         "wacom", "wacom-6.1.57", "wacom-6.1.124",
+        "histogram", "histogram-6.1.57", "histogram-6.1.124",
     )
 
     @Test
-    fun `every mapped kernel profile ships both native backends`() {
+    fun `every mapped kernel profile ships all native backends`() {
         for (name in expected) {
             assertTrue("missing asset $name", asset(name).isFile)
         }

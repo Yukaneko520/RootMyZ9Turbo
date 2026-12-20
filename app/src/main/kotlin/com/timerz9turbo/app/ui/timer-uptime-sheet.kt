@@ -51,7 +51,7 @@ internal fun TimerUptimeCooldownPickerSheet(
                         60 -> stringResource(R.string.uptime_cooldown_60s_default)
                         else -> stringResource(R.string.uptime_cooldown_seconds, seconds)
                     }
-                    UptimeCooldownRow(
+                    PickerOptionRow(
                         label = label,
                         selected = state.uptimeCooldownSeconds == seconds,
                         onClick = { actions.onUptimeCooldownSelected(seconds) },
@@ -63,7 +63,7 @@ internal fun TimerUptimeCooldownPickerSheet(
 }
 
 @Composable
-private fun UptimeCooldownRow(
+internal fun PickerOptionRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

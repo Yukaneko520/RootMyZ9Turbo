@@ -22,9 +22,14 @@ import com.timerz9turbo.app.domain.model.SetupActionResult
 import com.timerz9turbo.app.domain.model.TimerSnapshot
 import com.timerz9turbo.app.adb.ShellResult
 import com.timerz9turbo.app.adb.defaultExecuteSu
+import com.timerz9turbo.app.shizuku.BACKEND_HISTOGRAM
+import com.timerz9turbo.app.shizuku.BACKEND_TIMER
+import com.timerz9turbo.app.shizuku.BACKEND_WACOM
+import com.timerz9turbo.app.shizuku.RootMode
 import com.timerz9turbo.app.shizuku.ShizukuTimerRunner
 import com.timerz9turbo.app.shizuku.knownKernelProfile
-import com.timerz9turbo.app.shizuku.nativeAssetFor
+import com.timerz9turbo.app.shizuku.nativeAssetForBackend
+import com.timerz9turbo.app.shizuku.rootModeFromLegacySwitches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -36,7 +41,9 @@ class TimerRepository internal constructor(
     constructor(context: Context) : this(context, ::defaultExecuteSu)
 
     private companion object {
-        const val PREF_EXPERIMENT_99491 = "experiment_cve_99491"
+        const val PREF_ROOT_MODE = "root_mode"
+        const val PREF_LEGACY_EXPERIMENT_99491 = "experiment_cve_99491"
+        const val PREF_LEGACY_EXPERIMENT_99235 = "experiment_cve_99235"
     }
     private val context = context.applicationContext
     // Preserve manager and debug preferences from existing installations.
@@ -51,15 +58,23 @@ class TimerRepository internal constructor(
 
     fun snapshot(): TimerSnapshot {
         val snap = timerDeviceSnapshot(safeModeEnabled, runner.status())
-        // Experiment mode: the wacom backend is a deliberate opt-in. It has
-        // its own kernel gate (target-<release>.h) and refuses to run on an
-        // unknown release, so the device model is not checked here.
+        // Wacom and Histogram have their own kernel gate (target-<release>.h)
+        // and refuse to run on an unknown release, so the device model is not
+        // checked here.
         return snap.copy(kernelSupported = snap.kernelSupported ||
-            (experiment99491Enabled() && knownKernelProfile(snap.kernelRelease) != null))
+            (selectedBackend() != BACKEND_TIMER && knownKernelProfile(snap.kernelRelease) != null))
     }
     fun setSafeModeEnabled(enabled: Boolean) { safeModeEnabled = enabled }
-    fun experiment99491Enabled(): Boolean = preferences.getBoolean(PREF_EXPERIMENT_99491, true)
-    fun setExperiment99491Enabled(enabled: Boolean) { preferences.edit { putBoolean(PREF_EXPERIMENT_99491, enabled) } }
+    fun rootMode(): RootMode {
+        RootMode.fromPreference(preferences.getString(PREF_ROOT_MODE, null))?.let { return it }
+        // Older versions had two experiment switches; preserve their effective choice.
+        return rootModeFromLegacySwitches(
+            histogramEnabled = preferences.getBoolean(PREF_LEGACY_EXPERIMENT_99235, false),
+            experiment99491 = preferences.getBoolean(PREF_LEGACY_EXPERIMENT_99491, true),
+        )
+    }
+    fun setRootMode(mode: RootMode) { preferences.edit { putString(PREF_ROOT_MODE, mode.backend) } }
+    private fun selectedBackend(): String = rootMode().backend
     fun selectedManagerPackage(): String? = preferences.getString(ManagerScanner.PREF_KEY, null)?.takeIf { it.isNotBlank() }
     fun setSelectedManagerPackage(pkg: String?) { preferences.edit { putString(ManagerScanner.PREF_KEY, pkg) } }
 
@@ -114,7 +129,7 @@ class TimerRepository internal constructor(
                 safeModeEnabled,
                 debugDir,
                 selectedManagerPackage(),
-                experiment99491Enabled(),
+                selectedBackend(),
                 log,
             )
         }
@@ -123,15 +138,18 @@ class TimerRepository internal constructor(
         runLogged("ADB", logKind(diagnose), diagnose, onLog) { log, _ ->
             adbCoordinator.runManual(
                 safeMode, selectedManagerPackage(), diagnose,
-                experiment99491Enabled(), log,
+                selectedBackend(), log,
             )
         }
 
     /** Debug log name and the backend label used in the run header. */
     private fun logKind(diagnose: Boolean): String = when {
         diagnose -> "diagnose"
-        experiment99491Enabled() -> "wacom-99491"
-        else -> "timer"
+        else -> when (rootMode()) {
+            RootMode.HISTOGRAM -> "histogram-99235"
+            RootMode.WACOM -> "wacom-99491"
+            RootMode.TIMER -> "timer"
+        }
     }
 
     private suspend fun runLogged(
@@ -141,11 +159,10 @@ class TimerRepository internal constructor(
         onLog: (String) -> Unit,
         execute: suspend ((String) -> Unit, String?) -> Int,
     ): Int {
-        // Diagnose always drives the timer binary (`timer ids`), so the wacom
-        // backend is only selected for an actual run.
-        val experiment = !diagnose && experiment99491Enabled()
-        val backend = if (experiment) "wacom" else "timer"
-        val asset = nativeAssetFor(System.getProperty("os.version", "").orEmpty(), experiment)
+        // Diagnose always drives the timer binary (`timer ids`), so the
+        // selected root mode backend is only used for an actual run.
+        val backend = if (diagnose) BACKEND_TIMER else selectedBackend()
+        val asset = nativeAssetForBackend(System.getProperty("os.version", "").orEmpty(), backend)
         val settings = debugSettings()
         val archive = if (settings.exportEnabled) runCatching {
             DebugAttackLog.open(context, kind, settings.exportLocation,
@@ -198,7 +215,8 @@ class TimerRepository internal constructor(
                 log("<k> Uptime cooldown: skipped (diagnose mode)")
             }
 
-            if (experiment) log("<s> experiment: CVE-2026-99491 (wacom backend)")
+            if (backend == BACKEND_WACOM) log("<s> root mode: CVE-2026-99491 (wacom backend, default)")
+            if (backend == BACKEND_HISTOGRAM) log("<s> root mode: CVE-2026-99235 (histogram backend, experimental)")
             archive?.let { log("<k> debug log: ${it.folderPath}/${it.displayName}") }
             execute(log, archive?.folderFile?.absolutePath)
         } finally {

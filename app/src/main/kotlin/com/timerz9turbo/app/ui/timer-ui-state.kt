@@ -7,6 +7,7 @@ import com.timerz9turbo.app.domain.model.AdbRootSettings
 import com.timerz9turbo.app.domain.model.AdbSetupSnapshot
 import com.timerz9turbo.app.domain.model.LogEntry
 import com.timerz9turbo.app.domain.model.ShizukuStatus
+import com.timerz9turbo.app.shizuku.RootMode
 
 data class TimerUiState(
     val deviceName: String = "",
@@ -26,7 +27,8 @@ data class TimerUiState(
     val adbRootScreenVisible: Boolean = false,
     val debugExportEnabled: Boolean = true,
     val debugExportLocation: String = "",
-    val experiment99491Enabled: Boolean = true,
+    val rootMode: RootMode = RootMode.DEFAULT,
+    val rootModePickerVisible: Boolean = false,
     val managerCandidates: List<ManagerScanner.Candidate> = emptyList(),
     val selectedManagerPackage: String? = null,
     val managerPickerVisible: Boolean = false,
@@ -67,7 +69,9 @@ interface TimerActions {
     fun onCloseAbout()
     fun onDebugExportChanged(enabled: Boolean)
     fun onDebugExportLocationPick()
-    fun onExperiment99491Changed(enabled: Boolean)
+    fun onOpenRootModePicker()
+    fun onCloseRootModePicker()
+    fun onRootModeSelected(mode: RootMode)
     fun onAdbStatusClick()
     fun onOpenAdbRoot()
     fun onCloseAdbRoot()
