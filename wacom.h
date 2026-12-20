@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
@@ -181,6 +182,7 @@ void ring_grow(int kb);
 void ring_restore(void);
 int trace_enable(void);
 void trace_start(void);
+void trace_on(void);
 void trace_stop(void);
 long trace_read(int cpu, unsigned char *buf, size_t cap);
 long trace_read_all(unsigned char *buf, size_t cap);

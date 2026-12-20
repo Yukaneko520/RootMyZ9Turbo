@@ -250,6 +250,13 @@ void trace_reset(void)
 void trace_start(void)
 {
     trace_reset();
+    trace_on();
+}
+
+/* Start recording without clearing the ring: used when the previous
+ * trace_read_all() already consumed every per-CPU buffer. */
+void trace_on(void)
+{
     (void)wr_file(TRACE "/tracing_on", "1");
 }
 
@@ -321,7 +328,10 @@ unsigned long long calibrate_slide(int cpu, unsigned char *raw, size_t cap)
     unsigned long long site = 0;
     int made = 0;
 
-    pin_cpu(cpu);
+    /* No fixed CPU pin: pinning to CPU 0 parks the whole chain on a little
+     * core (~50x slower syscalls on this device).  trace_read_all() below
+     * reads every CPU buffer, so the timer burst is found wherever it runs. */
+    (void)cpu;
     trace_start();
     for (int i = 0; i < TIMER_BURST; i++) {
         struct sigevent ev;

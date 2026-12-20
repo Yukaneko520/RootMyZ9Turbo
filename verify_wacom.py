@@ -298,9 +298,10 @@ print("\n== 8. no blind store path")
 calls_fire = src.count("uaf_fire()")
 check("uaf_fire is only reached from write_store and chain_set_bset",
       calls_fire == 2, str(calls_fire))
+_cs = src[src.find("int chain_store_word("):]
+_cs = _cs[:_cs.find("\n}\n") + 3]
 check("chain_set_bset only fires after uaf_arm_ex confirmed the reclaim",
-      "if (!dev)" in src[src.find("int chain_set_bset("):]
-      and "uaf_fire()" in src[src.find("int chain_set_bset("):])
+      "uaf_arm_ex(" in _cs and "if (!dev)" in _cs and "uaf_fire()" in _cs)
 ws = line_of("int write_store(")
 ws_body = src[ws:]
 check("write_store arms before it fires",
