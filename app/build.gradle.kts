@@ -15,9 +15,9 @@ plugins {
 layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
 
 val appName = "RootMyZ9Turbo"
-val appVersionName = "2.0"
+val appVersionName = "2.5"
 
-val appVersionCode = 50
+val appVersionCode = 52
 
 val buildInfoSrc = layout.buildDirectory.dir("generated/source/buildInfo")
 
