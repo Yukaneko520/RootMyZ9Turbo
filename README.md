@@ -32,13 +32,21 @@ and publishes the resulting binaries into the app assets as `histogram`,
 ## Status
 
 - Host build and `verify_histogram.py`: `BUILD_OK`, `HISTOGRAM_VERIFY=PASS`.
-- App `TimerZ9Turbo-src`: `:app:testDebugUnitTest` and `:app:assembleRelease`
-  pass with the Histogram backend and assets included. The tested APK is
-  `RootMyZ9Turbo-v2.0(50)-arm64-v8a-release.apk` (2,718,129 bytes) containing
-  matching 289,712-byte `histogram`, `histogram-6.1.124` and
-  `histogram-6.1.57` assets.
+- App `TimerZ9Turbo-src`: `:app:testDebugUnitTest` passes (164 tests, 0
+  failures) and `:app:assembleRelease` produces
+  `RootMyZ9Turbo-v2.0(50)-arm64-v8a-release.apk` (2,729,509 bytes) with
+  matching 297,200-byte `histogram`, `histogram-6.1.124` and `histogram-6.1.57`
+  assets.
+- **Optimization build (unverified on device)**: the chain now uses the
+  reference 5.15.197 fast paths — 7-write fake-cred install (two pointer
+  stores instead of six field stores), shared power `event_file` cache,
+  newest-first named-trigger walk, persistent `pfast` capture poller,
+  persistent `kfast` kprobe reader with per-call fallback to the slow 99163
+  reader, and reduced per-read tracefs work. The device results below are from
+  the earlier 11-write build; runtime validation of this build is still
+  pending.
 
-### On-device results (V2352GA, 6.1.145, 2026-12-20)
+### On-device results (V2352GA, 6.1.145, 2026-12-20, 11-write build)
 
 1. **Run 1 (unpinned write child)**: 7 writes passed (`arm`, `vr.tp`,
    `vr.flags`, `vr.tagB`, `cred.uid`, `cred.suid`, `cred.euid`). Write #8
@@ -129,8 +137,8 @@ call-site disassembly and `vmlinux.btf`.
 | Synthetic read | `sN=<raw> sN+1=...` | 6.1.145 prints `sN=(efault)<raw>sN+1=...` with no separator; `parse_synth_fields()` handles both formats and only accepts records emitted by the current PID |
 | `hbv` synthetic stuck busy | delete / recreate | `synth_ensure()` accepts an existing `hbv char[] s0..s8` definition; `clean_hbv_hist()` removes leftovers from killed runs |
 | Payload | guard node + fullhtd + trigger copy | **same as the verified 6.1.145 Rust stage0/stage1 demo**: fake file `triggers` points directly at H3, `funcs[]` at `pay+0x10`, `class->probe = pay+0x5F0` |
-| Post-fire readback | read target | target readback via the 99163 reader; **never read the `rss_stat` trigger file after fire** (it can wedge the next prep) |
-| Post-exploitation | fake cred B/C + LKM relink + helper KOs | **99491-style worker** (same as `wacom-native`): fork child `execve("/proc/self/exe", "wait")` for a private cred -> `vr.ko` disarm -> cred patch -> SELinux window -> `ksud late-load` |
+| Post-fire readback | read target | target readback via `kfast` when active, else the 99163 reader; **never read the `rss_stat` trigger file after fire** (it can wedge the next prep) |
+| Post-exploitation | fake cred B/C + LKM relink + helper KOs | **99491-style worker** (same as `wacom-native`): fork child `execve("/proc/self/exe", "wait")` for a private cred -> `vr.ko` disarm -> 2-write fake cred swap -> SELinux window -> `ksud late-load` |
 | kprobe/notifier gate | required | **omitted** on 6.1.x (no gate, no LKM relink, no helper KOs) |
 
 ### 2.1 Per-profile target values
@@ -173,20 +181,23 @@ verification; the 6.1 chain itself uses the other seven symbols.
 | 0x200 | `trace_event_call` | `class` (+0x10) = `pay+0x300`, `tp` (+0x18) = `pay+0x580`, `flags` (+0x70) = 0x10 (`TRACE_EVENT_FL_TRACEPOINT`) |
 | 0x300 | `trace_event_class` | `system` = `pay+0x540` (`"zzz"`), `probe` (+0x08) = `pay+0x5F0`, `reg` (+0x18) = `trace_event_reg`, `fields` list (+0x30) = `pay+0x3A0` |
 | 0x3A0 | `ftrace_event_field` `"val"` | name = `pay+0x560` (`"val"`), type = `pay+0x570` (`"int"`), `filter_type = 0`, `offset = 16`, `size = 4`, `is_signed = 1` |
+| 0x400 | fake `cred` (first cred write only) | 0xB0 bytes: `usage = 0x1000`, uid..fsgid and securebits 0, all five capability sets `CAPFULL`, old cred's `security`/`user`/`user_ns`/`ucounts`/`group` pointers copied; fits in the gap `0x3D0..0x520` |
 | 0x580 | `tracepoint` | name `"qqq"`, `static_call_key` (+0x18) = `T`, `iterator` (+0x28) = `V`, `funcs` (+0x40) = `pay+0x010` |
 | 0x5F0 | fake probe function pointer | never called; matched and removed by `tracepoint_probe_unregister()` |
 
 Strings live at `pay+0x520` (`"qqq"`), `pay+0x540` (`"zzz"`), `pay+0x560`
 (`"val"`) and `pay+0x570` (`"int"`).
 
-`verify_slot()` verifies 12 pointers/fields before H2 is deleted: `htd->file`,
-`file->call`, `file->tr`, `file->triggers`, `call->tp`, `call->flags`,
-`class->probe`, `class->reg`, `tp->sckey`, `tp->iter`, `tp->funcs` and
-`funcs[0]`. Each check calls `kv_check(field + 8, ...)`, which reads 9 bytes
-starting at the field through the 99163 reader and compares the qword plus
-the following byte.
+`verify_slot()` verifies the payload slot before H2 is deleted. The slow path
+runs 12 `kv_check(field + 8, ...)` checks (`htd->file`, `file->call`,
+`file->tr`, `file->triggers`, `call->tp`, `call->flags`, `class->probe`,
+`class->reg`, `tp->sckey`, `tp->iter`, `tp->funcs`, `funcs[0]`), each reading
+9 bytes through the 99163 reader and comparing the qword plus the following
+byte. When `kfast` is active, `verify_slot()` instead reads 14 qwords in one
+`kread_many64()` batch (adds `file->triggers + 8` and `call->class`); on any
+read failure it falls back to the slow 12-check path.
 
-### 2.3 `run` write chain (11 writes)
+### 2.3 `run` write chain (7 writes)
 
 | # | Target | Value | Verify | Purpose |
 |---|---|---|---|---|
@@ -194,13 +205,15 @@ the following byte.
 | 2 | `__tracepoint_sys_exit + 0x40` (`funcs`) | `0` | exact | disable `vr.ko`'s global `sys_exit` kill path |
 | 3 | `task + 0x00` (`thread_info.flags`) | `0` | tag A | clear work bit + tag A |
 | 4 | `task + 0x28` (`thread_info.cpu`, tag B at +0x2c) | `0` | tag B | clear CPU slot + tag B; `__state` at +0x30 untouched |
-| 5 | `cred + 0x04` | `0` | exact | uid, gid |
-| 6 | `cred + 0x0c` | `0` | exact | suid, sgid |
-| 7 | `cred + 0x14` | `0` | exact | euid, egid |
-| 8 | `cred + 0x1c` | `0` | exact | fsuid, fsgid |
-| 9 | `cred + 0x24` | `cur & 0xffffffff00000000` | exact | clear securebits, preserve the upper 32 bits of the qword (low half of `cap_inheritable`) |
-| 10 | `cred + 0x40` (`cap_bset`) | `0x1ffffffffff` | exact | full bounding set for `execve` |
-| 11 | `selinux_state` | `cur & ~0xff` | low byte | `enforcing=0`, preserving `checkreqprot`, `initialized` and `policycap[]` |
+| 5 | `task + 0x830` (`real_cred`) | `pay + 0x400` | exact | point `real_cred` at the fake cred embedded in this write's payload |
+| 6 | `task + 0x838` (`cred`) | `pay + 0x400` | exact | point `cred` at the same fake cred |
+| 7 | `selinux_state` | `cur & ~0xff` | low byte | `enforcing=0`, preserving `checkreqprot`, `initialized` and `policycap[]` |
+
+The old cred's five reference pointers (`security`, `user`, `user_ns`,
+`ucounts`, `group` at `cred+0x78..0x9f`) are read once before the first write;
+the old cred is leaked (never `put_cred`ed) so those objects stay valid. The
+fake cred lives at `pay+0x400` in the first cred write child's payload, which
+parks forever. `write` mode still performs only write #1 for bootstrap tests.
 
 `verify_target()` supports four checks: `VERIFY_EXACT` (qword equals `V`),
 `VERIFY_LOW_BYTE` (low byte equals `V & 0xff`), `VERIFY_TAG_A` (byte 6 of the
@@ -213,39 +226,59 @@ range-checked.
 
 ### 2.4 Capabilities after the chain
 
-The chain writes `cap_bset` (`cred+0x40`) to `CAPFULL = 0x1ffffffffff` and
-clears securebits; it does not write `cap_inheritable`, `cap_permitted`,
-`cap_effective` or `cap_ambient` directly. After the worker is woken with
-`uid=0 euid=0`, it forks and `execve()`s `/system/bin/sh` to run `ksu_stage.sh`.
-Because `euid == 0`, securebits == 0 and `cap_bset == CAPFULL`, the kernel's
-`handle_privileged_root()` computes `pP' = cap_bset | cap_inheritable = FULL`
-and `pE' = pP' = FULL`. The result in the ksud shell is:
+The fake cred sets all five capability sets (`cap_inheritable`, `cap_permitted`,
+`cap_effective`, `cap_bset`, `cap_ambient`) to `CAPFULL = 0x1ffffffffff`, with
+uid..fsgid and securebits all zero. The worker wakes with `uid=0 euid=0`,
+forks and `execve()`s `/system/bin/sh` to run `ksu_stage.sh`; the new shell cred
+keeps all five sets at `000001ffffffffff`:
 
 | Field | Value | Source |
 |---|---|---|
-| `CapInh` | `0` | preserved from the original cred (never written) |
-| `CapPrm` | `000001ffffffffff` | recomputed by `execve` from `cap_bset` |
+| `CapInh` | `000001ffffffffff` | fake cred `cap_inheritable` |
+| `CapPrm` | `000001ffffffffff` | recomputed by `execve` from full `cap_bset` |
 | `CapEff` | `000001ffffffffff` | recomputed by `execve` |
-| `CapBnd` | `000001ffffffffff` | written at `cred+0x40` |
-| `CapAmb` | `0` | preserved from the original cred (never written) |
+| `CapBnd` | `000001ffffffffff` | fake cred `cap_bset` |
+| `CapAmb` | `000001ffffffffff` | fake cred `cap_ambient` |
 
-`CapPrm`, `CapEff` and `CapBnd` are therefore already maximal; `CapInh` and
-`CapAmb` remain 0. This follows the verified 6.1.145 worker design, which only
-needs the bounding set because `execve` grants the full permitted/effective
-sets to root. Timer's fake cred writes all five capability sets (`inh`, `prm`,
-`eff`, `bset`, `ambient`) directly in its payload. Histogram's arbitrary 8-byte
-write primitive could do the same by writing `cred+0x28`, `+0x30`, `+0x38` and
-`+0x48` (in addition to the existing `+0x40`), but that is not implemented:
+All five sets are equal, so `cap_ambient_invariant_ok()` holds and `execve`
+does not return `-EPERM`. `ksu_stage.sh` still checks `CapBnd ==
+000001ffffffffff` before running `ksud late-load`.
 
-- If `cap_ambient` is set to `CAPFULL`, `cap_permitted` and `cap_inheritable`
-  must also be `CAPFULL` before the worker wakes, otherwise
-  `cap_ambient_invariant_ok()` (`ambient` must be a subset of `permitted`
-  intersected with `inheritable`) fails and `execve` returns `-EPERM`.
-- Writing all five sets (15 writes total) or only `inh`/`prm`/`amb` plus the
-  existing `bset` (14 writes total) costs extra reclaim cycles and parked
-  processes and is not required for root.
+### 2.5 Fast paths (reference 5.15.197 parity)
 
-### 2.5 Credential/task discovery and post-exploitation
+- **Shared cache.** `cve_shared_init()` maps one `MAP_SHARED` page before any
+  fork. `find_fpower()` caches the static power `event_file` address there
+  (`fp`) so later write children skip the 5-read walk; the same page also
+  carries `last_pay` (the first cred write's H1 slot) and the `kfast` state.
+- **Newest-first walk.** `named_h1()` starts at `named_triggers.prev` and
+  follows `named_list.prev`, finding the freshly created `h1x` on the first
+  entry instead of walking all older named triggers.
+- **Slow reader cleanup.** `cve_prepare()` builds the `hbv` synthetic event
+  once in the parent (`kread_prepare()`); forked children inherit the ready
+  flag. Each `kread_batch()` consumes persistent per-CPU `trace_pipe_raw` fds
+  (no per-read open/close of 8 files), uses a static 256 KiB trace buffer and
+  the fixed trigger sequence; `kread64()`/`kread_bytes()`/`kread_str()` share
+  it.
+- **`pfast` capture poller.** `pfast_setup(pay+0xE0)` creates one anonymous
+  `hbv` hist trigger before H1 is deleted and opens `/trace_pipe` as a
+  consuming non-blocking reader (draining old prep records first). Each poll
+  toggles rss_stat/tracing, fires one page fault and parses the newest `hbv`
+  record; no 2024-byte hist object is allocated during capture. After 8
+  unproductive polls it removes the trigger and falls back to the slow
+  `kread64()` poll within the same 3 s budget. `pfast_cleanup()` removes it
+  after the top-up and before `verify_slot()`.
+- **`kfast` kprobe reader.** `kfast_try_enable()` attempts to create
+  `p:kprobes/ekread __arm64_sys_gettid v=+0(+8(%x0)):x64` (filtered to the
+  parent tid, extended per write child to include the child tid). If tracefs
+  rejects the kprobe, the chain logs `fast reader: kprobe unavailable` and
+  stays on the slow reader. When active, each read is one `gettid` syscall per
+  8 bytes plus one trace read; `verify_slot()` uses one 14-qword batch.
+  `kread_cleanup()` disables and removes the kprobe.
+- **Fake cred.** Two pointer writes replace six credential field writes
+  (section 2.3), removing four UAF cycles, 32 capture helpers and their
+  parked memory.
+
+### 2.6 Credential/task discovery and post-exploitation
 
 The kmem ring record layout is `[pid-4] [site] [ptr] [req] [alloc]`, the same
 scanner used by `wacom-native`:
@@ -293,7 +326,7 @@ histogram [probe|leak|write|run|build] [safemode] [--quiet] [--cpu N]
 probe   read-only environment check (uid/selinux/tracefs/manager files)
 leak    KASLR slide leak only via the kmem ring (no UAF, no kernel write)
 write   UAF bootstrap: one verified write ok_to_free_tracepoints=0
-run     full chain (11 writes + ksud late-load); add "safemode" to write
+run     full chain (7 writes + ksud late-load); add "safemode" to write
         /data/adb/modules/*/disable before loading ksud
 build   print "histogram build ..." and "histogram profile ..." (app staging probe)
 wait    internal: exec'd child stage (hello on fd 4, block on fd 3, report, ksud)
@@ -308,15 +341,17 @@ wait    internal: exec'd child stage (hello on fd 4, block on fd 3, report, ksud
   `prepare_creds` call site, disables kmem events and restores the ring. It
   performs no UAF write and is safe to repeat.
 - `write` enables tracefs, calibrates the slide, disables kmem events, checks
-  for leftover `cc_99235` triggers, prepares the `cc_99235` synthetic event and
-  runs `hist_arm_oktf()`. It consumes the clean boot state: hard reboot before
-  any further chain run.
+  for leftover `cc_99235` triggers, prepares `cc_99235` (and `hbv`), tries to
+  enable `kfast`, and runs `hist_arm_oktf()`. It consumes the clean boot state:
+  hard reboot before any further chain run.
 - `run` checks the manager files and writes `ksu_stage.sh`, enables tracefs,
   calibrates, checks leftovers, discovers cred/task, disables kmem events,
-  prepares `cc_99235`, reads `ok_to_free_tracepoints` and refuses if its low
-  byte is already 0 (hard reboot required), then runs arm -> `vr_disarm()` ->
-  `patch_cred()` -> `selinux_window_store()` -> wake -> report -> waitpid ->
-  Enforcing check -> cleanup.
+  prepares `cc_99235`/`hbv`, tries to enable `kfast`, reads
+  `ok_to_free_tracepoints` and refuses if its low byte is already 0 (hard
+  reboot required), reads the worker cred's reference pointers, then runs arm
+  -> `vr_disarm()` -> `install_fake_cred()` (2 writes) ->
+  `selinux_window_store()` -> wake -> report -> waitpid -> Enforcing check ->
+  cleanup.
 - `build` prints the two plain lines the app staging probe matches:
   `histogram build histogram-native-1.0` and `histogram profile 6.1.145`
   (profile varies by binary).
@@ -396,11 +431,16 @@ hold-and-capture:
   - The newest skbs (which may hold the freshly freed slot) stay below `qlo`
     and are not drained.
 - H1 is deleted immediately afterwards. **No socketpair is opened and no
-  trigger file is read between `del_h1` and slot verification**; only sends
-  through pre-opened sockets are allowed.
-- The parent polls `pay + HTD_FILE` (`pay+0xE0`) with `kread64()` until it
-  equals `pay + FILE_OFF` (`pay+0x100`) or `CAPTURE_BUDGET_MS` (3000 ms)
-  expires, sleeping 1 ms between polls.
+  trigger file is read between `del_h1` and slot verification**; only payload
+  sends through pre-opened sockets (and removing the `pfast` poller after the
+  top-up) happen in that window.
+- The parent polls `pay + HTD_FILE` (`pay+0xE0`) until it equals
+  `pay + FILE_OFF` (`pay+0x100`) or `CAPTURE_BUDGET_MS` (3000 ms) expires,
+  sleeping 1 ms between polls. The poll uses the `pfast` persistent hist
+  trigger + `/trace_pipe` reader built just before `del_h1` (no hist allocation
+  during capture); if `pfast_setup()` fails or 8 polls produce nothing, it
+  removes the trigger and falls back to the slow `kread64()` poll in the same
+  budget.
 - On hit, `capture_freeze()` sends `SIGUSR1` to all helpers. The handler sets
   `g_spray_frozen`; each helper then parks in
   `while (pause(), g_spray_frozen) { }` (interruptible sleep, state `S`, zero
@@ -411,9 +451,10 @@ hold-and-capture:
   CPU (512 total on 8 CPUs) from the pre-opened parent pairs (up to 480 sends
   per pair) to claim any slot still on a CPU freelist, then restores its
   pinned CPU.
-- If the poll missed, the parent reads `pay+HTD_FILE` once more. The 12-field
-  `verify_slot()` runs on a hit; if it fails and the slot read still looks
-  right, the verify is retried once after 10 ms.
+- If the poll missed, the parent reads `pay+HTD_FILE` once more (through
+  `pfast` if still active), removes the `pfast` trigger, then runs
+  `verify_slot()` on a hit; if it fails and the slot read still looks right,
+  the verify is retried once after 10 ms.
 - On success, the helpers stay frozen/parked forever; they hold the payload
   skbs (including the one occupying the freed slot) until hard reboot. On
   failure, `capture_stop()` sends `SIGTERM` and reaps every helper; the parent
@@ -442,7 +483,7 @@ Log lines per write:
   helpers keep their own queues. Each helper holds roughly 222-384 skbs of
   1600 B (`kmalloc-2048` payload + `sk_buff`), and the parent top-up adds up to
   512 skbs per write: roughly 6-7 MB of parked skbs and ~9 processes per write,
-  or ~99 processes and ~70 MB for the full 11-write chain. This is RAM, not
+  or ~63 processes and ~45 MB for the full 7-write chain. This is RAM, not
   CPU, and everything is cleared by a hard reboot. Do not kill parked
   helpers/children after success (closing their sockets would free the payload
   skb and crash the kernel on the dangling trigger reference).
@@ -453,10 +494,10 @@ Log lines per write:
   sleeps per round) and verifies readiness by the effect of kmem records in
   the text trace.
 - **No blind write.** `do_prep()` returns success only after `verify_slot()`
-  confirms the 12 payload fields in the freed slot; `do_fire()` runs only
-  after that. If the reclaim fails, the child logs `ABORT`, the parent stops
-  the chain, and H2 is not deleted (it still holds the dangling pointer) ->
-  hard reboot.
+  confirms the payload fields in the freed slot (12 checks slow / 14 qwords in
+  one `kfast` batch); `do_fire()` runs only after that. If the reclaim fails,
+  the child logs `ABORT`, the parent stops the chain, and H2 is not deleted
+  (it still holds the dangling pointer) -> hard reboot.
 - **Never read `rss_stat` trigger after fire.** `do_fire()` neither reads nor
   scans the trigger file; the result is verified by reading back the target
   (`VERIFY_EXACT`, `VERIFY_LOW_BYTE`, `VERIFY_TAG_A`, `VERIFY_TAG_B`). The
@@ -499,7 +540,11 @@ Log lines per write:
   `u:r:shell:s0`; the KASLR slide changes on every boot. The 6.1.145 profile
   layout is the same on V2352A.
 
-### Recorded full-chain excerpt (run 3)
+### Recorded full-chain excerpt (earlier 11-write build, run 3)
+
+This excerpt is from the earlier field-store build (kept as device history); the
+current optimized build swaps a 2-write fake cred and logs the fast-reader
+lines instead.
 
 ```text
 [hist] prep h2w1: pinned cpu=6
@@ -530,13 +575,13 @@ Seccomp:	0
 
 | File | Role |
 |---|---|
-| `histogram.h` | shared header, tracefs paths, `CAPFULL`, synthetic/payload/capture constants, KASLR limits, verify modes, child report protocol, prototypes |
+| `histogram.h` | shared header, tracefs paths, `CAPFULL`, synthetic/payload/capture/cred constants, shared-cache struct, KASLR limits, verify modes, child report protocol, prototypes |
 | `target-6.1.{57,124,145}.h` | generated: 9 symbols, cred/task call-site return addresses, task allocation bounds, 55 BTF offsets, `.data..__bss_stop` bounds |
 | `gen_targets.py` | regenerates target headers from `_kernel_6.1.*.bin` + kallsyms + disassembly (capstone) + `references/.../vmlinux.btf` |
-| `main.c` | `probe`/`leak`/`write`/`run`/`build`/`wait`, `wait_main`, completion setup, `--cpu`/`--quiet` |
-| `trace.c` | trace enable/disable/reset, ring grow/restore, rss_stat kick, raw trace parser, `leak_slide`, synthetic `hbv` reader/parser, `kread_batch`/`kread64`/`kread_bytes`/`kread_str`, cleanup |
-| `cve.c` | payload builder, `named_h1`/`find_fpower`/`find_h3`, `verify_slot`, hold-and-capture helpers + top-up + `pin_write_cpu`, `do_prep`/`do_fire`, `hist_write8` fork+park, `cve_leftover_check`, `cve_prepare`, `hist_arm_oktf` |
-| `cred.c` | kmem scanners `scan_cred`/`scan_task`, `spawn_wait_child`, `discover_cred`, `patch_cred` |
+| `main.c` | `probe`/`leak`/`write`/`run`/`build`/`wait`, `wait_main`, completion setup, shared-cache init, `kfast` enable/cleanup, `--cpu`/`--quiet` |
+| `trace.c` | trace enable/disable/reset, ring grow/restore, rss_stat kick, raw trace parser, `leak_slide`, `hbv` reader/parser, persistent drain fds, `kread_batch`/`kread64`/`kread_bytes`/`kread_str`/`kread_many64`, `kfast` kprobe reader, `pfast` capture poller, cleanup |
+| `cve.c` | shared cache, payload builder (optional fake cred at 0x400), `named_h1` (newest-first)/`find_fpower` (cached)/`find_h3`, `verify_slot`, hold-and-capture helpers + top-up + `pin_write_cpu`, `do_prep`/`do_fire`, `write8_common`/`hist_write8`/`hist_write8_fakecred` fork+park, `cve_leftover_check`, `cve_prepare`, `hist_arm_oktf` |
+| `cred.c` | kmem scanners `scan_cred`/`scan_task`, `spawn_wait_child`, `discover_cred`, `read_cred_refs`, 2-write `install_fake_cred` |
 | `vr.c` | `vr_disarm` (3 zero writes), `safemode_disable` |
 | `selinux.c` | `selinux_window_store` (clear enforcing low byte) |
 | `ksu.c` | `/data/local/tmp/ksu_stage.sh` writer, `ksud late-load` runner, cleanup |
@@ -558,11 +603,12 @@ python verify_histogram.py   -> HISTOGRAM_VERIFY=PASS
 target headers against the release Image kallsyms, call-site disassembly and
 `vmlinux.btf` for all three profiles (9 symbols + 55 BTF offsets + sites +
 bounds, cred size 0xB0, `hist_trigger_data` 0x7E8, `field_var_hist` 16 B);
-payload layout and offsets against BTF; source ordering and safety invariants
-(first write arm, forked child parks after readback, no trigger-file read
-after fire, hold-and-capture ordering, vr/cred/SELinux/wake order, one-run
-gate, ksud checks); and that the three binaries are aarch64 ELF64 and match
-the published app assets.
+payload layout and offsets against BTF; fake-cred placement and 2-write
+install; source ordering and safety invariants (first write arm, forked child
+parks after readback, no trigger-file read after fire, hold-and-capture
+ordering, `pfast` setup/cleanup ordering and fallback, `kfast` fallback,
+vr/cred/SELinux/wake order, one-run gate, ksud checks); and that the three
+binaries are aarch64 ELF64 and match the published app assets.
 
 App:
 
