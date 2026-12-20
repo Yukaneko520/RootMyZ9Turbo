@@ -1,0 +1,10 @@
+# Binaries are build artefacts and are re-published into the app assets by
+# build.cmd; the app's TimerAssetTest checks the assets, not this tree.
+histogram
+histogram-6.1.57
+histogram-6.1.124
+# target.h is copied per profile before each compile.
+target.h
+*.o
+*.pyc
+__pycache__/

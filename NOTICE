@@ -1,0 +1,24 @@
+histogram-native - CVE-2026-99235 for vivo V2352A / V2352GA (6.1.x)
+Copyright (C) 2026 histogram-native contributors
+License: GPL-2.0-only (see LICENSE)
+
+This tree is the 6.1.x native backend port of the CVE-2026-99235 exploit
+engine from CVE-2026-99235-vivo-5.15.197:
+
+  https://github.com/Subtle-profound/CVE-2026-99235 (ExtractKit, MPL-2.0)
+  CVE-2026-99235-vivo-5.15.197 (MPL-2.0, Copyright Aoki-Shinshi,
+  FatBrother1, wmdhs12138 and contributors)
+
+The worker flow, tracefs kmem discovery, vr.ko disarm, SELinux window,
+safemode and ksud late-load script follow wacom-native (GPL-2.0-only,
+Copyright (C) 2026 Yunnijian) and timer-native (MIT) by the same author;
+they are included under GPL-2.0-only with permission of the original author.
+
+The target-6.1.<release>.h files are generated from the V2352A / V2352GA
+6.1.57, 6.1.124 and 6.1.145 kernel Images and vmlinux.btf files in
+../references and the root workspace; addresses are not portable to another
+kernel build.  The 99163 read primitive and the 99235 tracefs hist chain
+handle the 6.1.145 synthetic string "(efault)" print quirk.
+
+This tree is intended for testing on devices you own or are authorised to
+access only.
