@@ -425,8 +425,8 @@ hold-and-capture:
 Log lines per write:
 
 ```text
-[*] prep h2w1: capture helpers=8 qhi=384 qlo=222 parent_pairs=4
-[*] prep h2w1: capture hit polls=1 topup=512
+[hist] prep h2w1: capture helpers=8 qhi=384 qlo=222 parent_pairs=4
+[hist] prep h2w1: capture hit polls=1 topup=512
 [+] prep h2w1: slot verified (capture frozen, topup=512)
 ```
 
@@ -502,13 +502,13 @@ Log lines per write:
 ### Recorded full-chain excerpt (run 3)
 
 ```text
-[*] prep h2w1: pinned cpu=6
-[*] prep h2w1: capture helpers=8 qhi=384 qlo=222 parent_pairs=4
-[*] prep h2w1: capture hit polls=1 topup=512
+[hist] prep h2w1: pinned cpu=6
+[hist] prep h2w1: capture helpers=8 qhi=384 qlo=222 parent_pairs=4
+[hist] prep h2w1: capture hit polls=1 topup=512
 [+] prep h2w1: slot verified (capture frozen, topup=512)
 [+] write arm: readback=0x217a400000000000 verified
 ...
-[*] prep h2w3: capture hit polls=5 topup=512
+[hist] prep h2w3: capture hit polls=5 topup=512
 [+] prep h2w3: slot verified (capture frozen, topup=512)
 ...
 [+] write selinux: readback=0x10101010000 verified

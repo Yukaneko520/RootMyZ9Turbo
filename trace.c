@@ -22,7 +22,7 @@ void ring_grow(int kb)
 
     snprintf(b, sizeof(b), "%d\n", kb);
     if (wr_file(TRACE "/buffer_size_kb", b) != 0)
-        wlog("[*] tracefs: ring not growable, staying at %ld KB\n",
+        wlog("[hist] tracefs: ring not growable, staying at %ld KB\n",
              rd_num(TRACE "/buffer_size_kb"));
 }
 

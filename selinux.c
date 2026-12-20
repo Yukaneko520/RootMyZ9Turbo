@@ -28,11 +28,11 @@ int selinux_window_store(unsigned long long slide)
         return -1;
     }
     if ((cur & 0xff) == 0) {
-        wlog("[*] selinux: already permissive (state=%#llx)\n", cur);
+        wlog("[hist] selinux: already permissive (state=%#llx)\n", cur);
         return 0;
     }
     val = cur & ~0xffULL;
-    wlog("[*] selinux: state=%#llx -> %#llx\n", cur, val);
+    wlog("[hist] selinux: state=%#llx -> %#llx\n", cur, val);
     if (hist_write8(state, val, "selinux", VERIFY_LOW_BYTE) != 0)
         return -1;
     wlog("[+] selinux: permissive window open at %#llx\n", state);
